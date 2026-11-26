@@ -13,6 +13,52 @@ enum BranchTab: Hashable {
     case nearby, favourites, recent
 }
 
+/// A member's privacy choices, saved per member.
+struct MemberSettings: Codable, Equatable {
+    /// Use my orders to personalise Home, picks and offers.
+    var personalisedPicks = true
+    /// Send me offer messages in the Inbox.
+    var offerMessages = true
+    var weeklyMessageCap = 2
+}
+
+/// Everything the app keeps on the phone between launches.
+struct SavedState: Codable {
+    var seededAt: Date
+    var customerID: String
+    var dayOffset: Int
+    /// Each member's recorded orders.
+    var histories: [String: [Order]]
+    /// Orders placed without signing in. Saved on the phone, never used to personalise.
+    var guestOrders: [Order]
+    var settings: [String: MemberSettings]
+}
+
+/// Reads and writes `SavedState` as a JSON file in Application Support.
+struct DemoStorage {
+    let url: URL
+
+    static var standard: DemoStorage {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CDCConcept", isDirectory: true)
+        return DemoStorage(url: folder.appendingPathComponent("demo-state.json"))
+    }
+
+    func load() -> SavedState? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(SavedState.self, from: data)
+    }
+
+    func save(_ state: SavedState) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        } catch {
+            print("CDCConcept couldn't save the demo state: \(error)")
+        }
+    }
+}
+
 /// All app state and actions. Everything runs on sample data with no network calls,
 /// so the concept works offline and behaves the same way in every pitch.
 @MainActor
@@ -34,21 +80,23 @@ final class AppModel {
     var payment: PaymentMethod = .octopus
     var pickupSlot = "asap"
 
-    // MARK: Payment, orders, wallet
+    // MARK: The order record (saved between launches)
+    private(set) var customerID: String
+    /// Days the pitch demo has moved time forward.
+    private(set) var dayOffset: Int
+    private(set) var histories: [String: [Order]]
+    private(set) var guestOrders: [Order]
+    private var settingsByCustomer: [String: MemberSettings]
+    @ObservationIgnored private var seededAt: Date
+    private let storage: DemoStorage?
+
+    // MARK: Payment
     var paymentPhase: PaymentPhase?
     var pendingOrderID: String?
-    var orders = SampleData.orders
     var activeOrderID: String?
-    var coupons = SampleData.coupons
-    var points = 1240
-    var ledger = SampleData.ledger
-    @ObservationIgnored private var nextOrderNumber = 128
 
-    // MARK: Account and settings
+    // MARK: Account
     var isSignedIn = true
-    var personalisedPicks = true
-    var pushOffers = true
-    var weeklyMessageCap = 2
     var easyMode = false
 
     // MARK: Drops
@@ -66,6 +114,101 @@ final class AppModel {
     var toast: String?
     @ObservationIgnored private var toastToken = 0
 
+    /// Loads the saved order record. Pass `storage: nil` for a fresh, unsaved model (used by tests).
+    init(storage: DemoStorage? = .standard, now: Date = .now) {
+        self.storage = storage
+        var state = storage?.load() ?? Self.freshState(now: now)
+        let everyOrder = state.histories.values.flatMap { $0 } + state.guestOrders
+        let untouched = !everyOrder.contains { $0.placedAt > state.seededAt }
+        if untouched && !Calendar.current.isDate(state.seededAt, inSameDayAs: now) {
+            // Nobody has ordered since the demo was set up on an earlier day, so rebuild the stories around today.
+            let fresh = Self.freshState(now: now)
+            state.histories = fresh.histories
+            state.guestOrders = fresh.guestOrders
+            state.seededAt = now
+            state.dayOffset = 0
+        }
+        if !SampleData.customers.contains(where: { $0.id == state.customerID }) {
+            state.customerID = SampleData.customers[0].id
+        }
+        customerID = state.customerID
+        dayOffset = state.dayOffset
+        histories = state.histories.mapValues { Self.settled($0) }
+        guestOrders = Self.settled(state.guestOrders)
+        settingsByCustomer = state.settings
+        seededAt = state.seededAt
+    }
+
+    nonisolated private static func freshState(now: Date) -> SavedState {
+        SavedState(seededAt: now, customerID: SampleData.customers[0].id, dayOffset: 0,
+                   histories: SampleData.histories(now: now), guestOrders: SampleData.guestOrders(now: now),
+                   settings: [:])
+    }
+
+    /// Orders left from an earlier session: unpaid ones were never charged, and paid meals are long collected.
+    nonisolated private static func settled(_ orders: [Order]) -> [Order] {
+        orders.compactMap { order in
+            guard order.status != .awaitingPayment else { return nil }
+            var order = order
+            order.status = .collected
+            order.stage = 2
+            return order
+        }
+    }
+
+    // MARK: - Member and time
+
+    /// Today, moved forward by the pitch demo's "Move on 2 weeks".
+    var now: Date {
+        Calendar.current.date(byAdding: .day, value: dayOffset, to: .now) ?? .now
+    }
+
+    var customer: SampleCustomer {
+        SampleData.customers.first { $0.id == customerID } ?? SampleData.customers[0]
+    }
+
+    var settings: MemberSettings {
+        settingsByCustomer[customerID] ?? MemberSettings()
+    }
+
+    /// The signed-in member's recorded orders.
+    var memberOrders: [Order] {
+        histories[customerID] ?? []
+    }
+
+    // MARK: - Behaviour engine
+
+    var profile: BehaviourProfile {
+        BehaviourEngine.profile(orders: memberOrders, menu: menu, now: now)
+    }
+
+    /// What the engine decided. Nil for guests, with personalisation off, and before there's enough history.
+    var plan: EnginePlan? {
+        guard isSignedIn, settings.personalisedPicks else { return nil }
+        return BehaviourEngine.plan(for: profile, menu: menu)
+    }
+
+    var picks: [Pick] {
+        guard let plan else { return SampleData.generalPicks }
+        let personal = BehaviourEngine.picks(for: plan, menu: menu)
+        return personal.isEmpty ? SampleData.generalPicks : personal
+    }
+
+    var inbox: Inbox {
+        guard isSignedIn else { return Inbox() }
+        return BehaviourEngine.inbox(plan: plan, messagesOn: settings.offerMessages, weeklyCap: settings.weeklyMessageCap,
+                                     menu: menu, branches: SampleData.branches)
+    }
+
+    /// A short label for the pitch controls, e.g. "Curious Regular" or "Drifting · step 2 of 3".
+    func segmentLabel(for id: String) -> String {
+        if settingsByCustomer[id]?.personalisedPicks == false { return "Personalisation off" }
+        let profile = BehaviourEngine.profile(orders: histories[id] ?? [], menu: menu, now: now)
+        guard let segment = profile.segment else { return "New member" }
+        if let drift = profile.drift { return "Drifting · step \(drift.step) of 3" }
+        return segment.title
+    }
+
     // MARK: - Lookups
 
     var branch: Branch { branch(branchID) }
@@ -78,12 +221,30 @@ final class AppModel {
         menu.first { $0.id == id } ?? menu[0]
     }
 
-    func order(_ id: String) -> Order? {
-        orders.first { $0.id == id }
+    /// Orders shown in the Orders tab, newest first. Guests only see the guest orders saved on this phone.
+    var orders: [Order] {
+        (isSignedIn ? memberOrders + guestOrders : guestOrders).sorted { $0.placedAt > $1.placedAt }
     }
 
+    var ordersInProgress: [Order] { orders.filter { $0.status != .collected } }
+    var pastOrders: [Order] { orders.filter { $0.status == .collected } }
+
+    func order(_ id: String) -> Order? {
+        (memberOrders + guestOrders).first { $0.id == id }
+    }
+
+    var pendingOrder: Order? {
+        pendingOrderID.flatMap { order($0) }
+    }
+
+    /// The order being prepared right now, shown at the top of Home.
     var activeOrder: Order? {
-        activeOrderID.flatMap { order($0) }
+        guard let id = activeOrderID, let order = order(id), order.status == .inProgress else { return nil }
+        return order
+    }
+
+    func summary(of order: Order) -> String {
+        order.lines.map { item($0.itemID).zh }.joined(separator: "、")
     }
 
     var cartCount: Int {
@@ -98,22 +259,77 @@ final class AppModel {
         roundToTenth(cart.reduce(0.0) { $0 + item($1.itemID).price * Double($1.quantity) })
     }
 
+    // MARK: - Wallet and points
+
+    /// The coupon bought with points, plus whatever the engine offers this member now. Spent coupons drop out.
+    var walletCoupons: [Coupon] {
+        guard isSignedIn else { return [] }
+        let spent = Set(memberOrders.filter { $0.status != .awaitingPayment }.compactMap(\.couponID))
+        let pending = pendingOrder
+        return ([SampleData.pointsCoupon] + (plan?.offers ?? []))
+            .filter { !spent.contains($0.id) }
+            .map { coupon in
+                var coupon = coupon
+                if let pending, pending.couponID == coupon.id {
+                    coupon.status = .held(orderID: pending.id)
+                }
+                return coupon
+            }
+    }
+
+    /// Orders where the member used a coupon, newest first.
+    var couponHistory: [Order] {
+        memberOrders.filter { $0.usedCoupon && $0.status != .awaitingPayment }.sorted { $0.placedAt > $1.placedAt }
+    }
+
     var appliedCoupon: Coupon? {
-        coupons.first { $0.id == appliedCouponID }
+        walletCoupons.first { $0.id == appliedCouponID }
+    }
+
+    func isEligible(_ coupon: Coupon) -> Bool {
+        if let itemID = coupon.itemID, quantity(of: itemID) == 0 { return false }
+        return subtotal >= coupon.minimumSpend
+    }
+
+    /// What a coupon still needs before it applies, e.g. "Spend $50 to use".
+    func requirement(for coupon: Coupon) -> String {
+        if let itemID = coupon.itemID, quantity(of: itemID) == 0 { return "Add \(item(itemID).name) to use" }
+        return "Spend \(Money.format(coupon.minimumSpend)) to use"
     }
 
     var discount: Double {
-        guard let coupon = appliedCoupon, subtotal >= coupon.minimumSpend else { return 0 }
-        return coupon.value
+        guard let coupon = appliedCoupon, isEligible(coupon) else { return 0 }
+        return min(coupon.value, subtotal)
     }
 
     var total: Double {
         roundToTenth(max(0, subtotal - discount))
     }
 
-    var availableCoupons: Int {
-        coupons.filter { $0.status == .available }.count
+    /// 400 welcome points, less 200 spent on the lunch coupon, plus 1 point per dollar on every order.
+    var points: Int {
+        let earned = memberOrders.filter { $0.status != .awaitingPayment }.reduce(0) { $0 + Int($1.total.rounded()) }
+        return 400 - 200 + earned
     }
+
+    var ledger: [LedgerEntry] {
+        let calendar = Calendar.current
+        var entries = memberOrders.filter { $0.status != .awaitingPayment }.map {
+            LedgerEntry(id: $0.id, date: $0.placedAt, detail: "Order \($0.id) · \(branch($0.branchID).zh)",
+                        delta: "+\(Int($0.total.rounded())) pts")
+        }
+        let today = calendar.startOfDay(for: .now)
+        if let bought = calendar.date(byAdding: .day, value: -3, to: today) {
+            entries.append(LedgerEntry(id: "bought-c1", date: bought, detail: "Bought the $5 lunch coupon", delta: "−200 pts"))
+        }
+        if let update = calendar.date(byAdding: .day, value: -18, to: today) {
+            entries.append(LedgerEntry(id: "update", date: update, detail: "App update 6.0 · balance checked, nothing changed",
+                                       delta: "±0"))
+        }
+        return entries.sorted { $0.date > $1.date }
+    }
+
+    // MARK: - Pickup and branches
 
     var pickupSlots: [PickupSlot] {
         [
@@ -128,15 +344,17 @@ final class AppModel {
         switch branchTab {
         case .nearby: SampleData.branches.sorted { $0.km < $1.km }
         case .favourites: SampleData.branches.filter { favourites.contains($0.id) }
-        case .recent: ["csw", "hkbc"].map { branch($0) }
+        case .recent: recentBranches
         }
     }
 
-    var ordersInProgress: [Order] { orders.filter { $0.status != .collected } }
-    var pastOrders: [Order] { orders.filter { $0.status == .collected } }
-
-    func summary(of order: Order) -> String {
-        order.lines.map { item($0.itemID).zh }.joined(separator: "、")
+    /// Branches this member (or guest) ordered from, most recent first.
+    var recentBranches: [Branch] {
+        var seen = Set<String>()
+        return orders.compactMap { order in
+            guard seen.insert(order.branchID).inserted else { return nil }
+            return SampleData.branches.first { $0.id == order.branchID }
+        }
     }
 
     static func greeting(at date: Date = .now) -> String {
@@ -149,6 +367,16 @@ final class AppModel {
 
     func binding<Value>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value>) -> Binding<Value> {
         Binding(get: { self[keyPath: keyPath] }, set: { self[keyPath: keyPath] = $0 })
+    }
+
+    /// A binding to one of the member's privacy settings. Changes are saved straight away.
+    func settingBinding<Value>(_ keyPath: WritableKeyPath<MemberSettings, Value>) -> Binding<Value> {
+        Binding(get: { self.settings[keyPath: keyPath] }, set: { value in
+            var updated = self.settings
+            updated[keyPath: keyPath] = value
+            self.settingsByCustomer[self.customerID] = updated
+            self.persist()
+        })
     }
 
     func pathBinding(for tab: AppTab) -> Binding<[Route]> {
@@ -205,7 +433,7 @@ final class AppModel {
         guard let index = cart.firstIndex(where: { $0.itemID == itemID }) else { return }
         cart[index].quantity -= 1
         if cart[index].quantity <= 0 { cart.remove(at: index) }
-        if let coupon = appliedCoupon, subtotal < coupon.minimumSpend { appliedCouponID = nil }
+        if let coupon = appliedCoupon, !isEligible(coupon) { appliedCouponID = nil }
     }
 
     /// "Sold out here, try this instead."
@@ -214,16 +442,35 @@ final class AppModel {
         add(itemID)
     }
 
-    /// One tap for the usual order. Asks dine-in or takeaway first if it hasn't been chosen.
+    /// The member's usual order, from their history. Asks dine-in or takeaway first if it hasn't been chosen.
     func orderUsual() {
         guard mode != nil else {
             modeFollowUp = .usual
             showModeSheet = true
             return
         }
-        cart = [CartLine(itemID: "p1", quantity: 1)]
+        let usual = profile.usualLines
+        cart = usual.isEmpty ? [CartLine(itemID: "p1", quantity: 1)] : usual
         push(.checkout)
         flash("Your usual is ready to pay")
+    }
+
+    /// Applies an offer from the Inbox or Home, then goes to the quickest place to use it.
+    func useOffer(_ couponID: String) {
+        appliedCouponID = couponID
+        if !cart.isEmpty {
+            push(.checkout)
+            return
+        }
+        let usual = profile.usualLines
+        if mode != nil, !usual.isEmpty {
+            cart = usual
+            push(.checkout)
+            flash("Your usual, with your offer applied")
+        } else {
+            open(.menu)
+            flash("Your offer will apply at checkout")
+        }
     }
 
     func toggleCoupon(_ id: String) {
@@ -257,28 +504,37 @@ final class AppModel {
 
     // MARK: - Payment
 
-    /// The order number is issued and saved before payment starts, and the coupon is only held,
-    /// so a stuck payment can never lose the order or the coupon.
+    private var highestOrderNumber: Int {
+        let numbers = histories.values.flatMap { $0 }.compactMap { Int($0.id.dropFirst()) }
+        return max(127, numbers.max() ?? 0)
+    }
+
+    private var highestGuestNumber: Int {
+        max(3381, guestOrders.compactMap { Int($0.id.dropFirst(2)) }.max() ?? 0)
+    }
+
+    /// Records the order before payment starts. The coupon is only held, so a stuck payment can never lose
+    /// the order or the coupon.
     func placeOrder() {
         guard let mode else {
             showModeSheet = true
             return
         }
         guard cartCount > 0 else { return }
-        let id = "A\(nextOrderNumber)"
-        nextOrderNumber += 1
-        let amount = total
-        var heldCouponID: String?
-        if discount > 0, let coupon = appliedCoupon, let index = coupons.firstIndex(where: { $0.id == coupon.id }) {
-            coupons[index].status = .held(orderID: id)
-            heldCouponID = coupon.id
+        let member = isSignedIn
+        let id = member ? "A\(highestOrderNumber + 1)" : "G-\(highestGuestNumber + 1)"
+        let coupon = discount > 0 ? appliedCoupon : nil
+        let newOrder = Order(id: id, placedAt: now, lines: cart, total: total, mode: mode, branchID: branchID,
+                             payment: payment, status: .awaitingPayment, stage: 0, isGuest: !member,
+                             couponID: coupon?.id, couponTitle: coupon?.title)
+        if member {
+            histories[customerID, default: []].append(newOrder)
+        } else {
+            guestOrders.append(newOrder)
         }
-        let newOrder = Order(id: id, date: "Today", lines: cart, total: amount, mode: mode, branchID: branchID,
-                             payment: payment, status: .awaitingPayment, stage: 0, isGuest: !isSignedIn,
-                             couponID: heldCouponID)
-        orders.insert(newOrder, at: 0)
         pendingOrderID = id
         paymentPhase = .processing
+        persist()
 
         let shouldHang = simulatePaymentHang
         Task { [weak self] in
@@ -294,18 +550,10 @@ final class AppModel {
     }
 
     func completePayment() {
-        guard let id = pendingOrderID, let index = orders.firstIndex(where: { $0.id == id }) else { return }
-        orders[index].status = .inProgress
-        orders[index].stage = 0
-        if let couponID = orders[index].couponID, let c = coupons.firstIndex(where: { $0.id == couponID }) {
-            coupons[c].status = .used
-            coupons[c].detail = "Used on order \(id)"
-        }
-        if isSignedIn {
-            let earned = Int(orders[index].total.rounded())
-            points += earned
-            ledger.insert(LedgerEntry(date: "Today", detail: "Order \(id) · \(branch(orders[index].branchID).zh)",
-                                      delta: "+\(earned) pts"), at: 0)
+        guard let id = pendingOrderID else { return }
+        updateOrder(id) { order in
+            order.status = .inProgress
+            order.stage = 0
         }
         cart = []
         appliedCouponID = nil
@@ -314,6 +562,7 @@ final class AppModel {
         paymentPhase = nil
         paths[tab] = []
         open(.orders, [.order(id)])
+        persist()
         flash("Paid. Order \(id) is saved in Orders.")
         startProgress(of: id)
     }
@@ -342,13 +591,26 @@ final class AppModel {
         flash("Order cancelled. You weren't charged, and your coupon is back in your wallet.")
     }
 
+    /// Drops an unpaid order. Its coupon goes back to "available" because nothing used it.
     private func releasePendingOrder() {
         guard let id = pendingOrderID else { return }
-        if let couponID = order(id)?.couponID, let c = coupons.firstIndex(where: { $0.id == couponID }) {
-            coupons[c].status = .available
-        }
-        orders.removeAll { $0.id == id }
+        guestOrders.removeAll { $0.id == id }
+        histories[customerID]?.removeAll { $0.id == id }
         pendingOrderID = nil
+        persist()
+    }
+
+    private func updateOrder(_ id: String, _ change: (inout Order) -> Void) {
+        if let index = guestOrders.firstIndex(where: { $0.id == id }) {
+            change(&guestOrders[index])
+            return
+        }
+        for key in [customerID] + histories.keys.filter({ $0 != customerID }) {
+            guard var list = histories[key], let index = list.firstIndex(where: { $0.id == id }) else { continue }
+            change(&list[index])
+            histories[key] = list
+            return
+        }
     }
 
     private func startProgress(of id: String) {
@@ -361,9 +623,10 @@ final class AppModel {
     }
 
     private func advance(_ id: String, to stage: Int) {
-        guard let index = orders.firstIndex(where: { $0.id == id }), orders[index].status == .inProgress else { return }
-        orders[index].stage = stage
-        if stage == 2 { flash("Order \(id) is ready for pickup") }
+        updateOrder(id) { order in
+            if order.status == .inProgress { order.stage = stage }
+        }
+        if stage == 2 && activeOrderID == id { flash("Order \(id) is ready for pickup") }
     }
 
     // MARK: - Drops and account
@@ -395,6 +658,62 @@ final class AppModel {
         isSignedIn = false
     }
 
+    // MARK: - Pitch controls
+
+    /// Signs in as another sample customer. Everything personal on screen comes from that customer's orders.
+    func switchCustomer(_ id: String) {
+        guard SampleData.customers.contains(where: { $0.id == id }) else { return }
+        releasePendingOrder()
+        customerID = id
+        isSignedIn = true
+        cart = []
+        appliedCouponID = nil
+        activeOrderID = nil
+        paymentPhase = nil
+        reservedDrop = false
+        // Old routes may point at the previous customer's orders. The engine screen stays open if it's showing.
+        let keepEngine = paths[tab]?.last == .engine
+        paths = [:]
+        if keepEngine { paths[tab] = [.engine] }
+        persist()
+    }
+
+    /// Moves the simulated date on 2 weeks with no visits, so judges can watch the win-back ladder advance.
+    func skipTwoWeeks() {
+        dayOffset += 14
+        persist()
+        flash("Moved on 2 weeks to \(now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))). No visits in between.")
+    }
+
+    func backToToday() {
+        dayOffset = 0
+        persist()
+        flash("Back to today")
+    }
+
+    /// Restores every customer's starting history and settings, for the next rehearsal.
+    func resetDemo(announce: Bool = true) {
+        let fresh = Date.now
+        histories = SampleData.histories(now: fresh)
+        guestOrders = SampleData.guestOrders(now: fresh)
+        settingsByCustomer = [:]
+        seededAt = fresh
+        dayOffset = 0
+        cart = []
+        appliedCouponID = nil
+        activeOrderID = nil
+        pendingOrderID = nil
+        paymentPhase = nil
+        reservedDrop = false
+        persist()
+        if announce { flash("Demo reset. Every customer is back to their starting history.") }
+    }
+
+    private func persist() {
+        storage?.save(SavedState(seededAt: seededAt, customerID: customerID, dayOffset: dayOffset,
+                                 histories: histories, guestOrders: guestOrders, settings: settingsByCustomer))
+    }
+
     // MARK: - Toast
 
     func flash(_ message: String) {
@@ -409,15 +728,16 @@ final class AppModel {
         }
     }
 
-    // MARK: - Pitch demo
+    // MARK: - Pitch demo jumps
 
     /// Jumps to the screen that answers a review, or that shows one of the three solutions.
     func show(_ target: DemoTarget) {
         showFixMap = false
+        if target != .signIn { isSignedIn = true }
         switch target {
         case .paymentHang:
             seedCart()
-            appliedCouponID = "c1"
+            appliedCouponID = SampleData.pointsCoupon.id
             simulatePaymentHang = true
             open(.menu, [.checkout])
         case .chargedNoTicket:
@@ -431,7 +751,7 @@ final class AppModel {
             seedCart()
             payment = .octopus
             open(.menu, [.checkout])
-        case .orders:
+        case .orders, .guestOrders:
             open(.orders)
         case .homeAskMode:
             mode = nil
@@ -451,7 +771,11 @@ final class AppModel {
         case .signIn:
             open(.me, [.signIn])
         case .pastOrder:
-            open(.orders, [.order("A119")])
+            if let latest = pastOrders.first(where: { !$0.isGuest }) {
+                open(.orders, [.order(latest.id)])
+            } else {
+                open(.orders)
+            }
         case .home:
             open(.home)
         case .inbox:
@@ -459,11 +783,20 @@ final class AppModel {
         case .privacy:
             open(.me, [.privacy])
         case .feedback:
-            open(.orders, [.order("A119"), .feedback("A119")])
+            if let latest = pastOrders.first(where: { !$0.isGuest }) {
+                open(.orders, [.order(latest.id), .feedback(latest.id)])
+            } else {
+                open(.orders)
+            }
         case .fixed:
             open(.me, [.fixed])
         case .drops:
             open(.drops)
+        case .engine:
+            open(.me, [.engine])
+        case .customer(let id):
+            switchCustomer(id)
+            open(.home)
         }
     }
 
@@ -474,9 +807,19 @@ final class AppModel {
         if mode == nil { mode = .takeaway }
     }
 
-    /// Launch arguments for rehearsals and screenshots, for example `-demoScreen r1` or `-fixTags NO`.
+    /// Launch arguments for rehearsals and screenshots, for example `-customer ivy -demoScreen home`.
     func applyLaunchArguments() {
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "resetDemo") { resetDemo(announce: false) }
+        if let id = defaults.string(forKey: "customer") { switchCustomer(id) }
+        if defaults.object(forKey: "personalise") != nil {
+            settingsByCustomer[customerID, default: MemberSettings()].personalisedPicks = defaults.bool(forKey: "personalise")
+            persist()
+        }
+        if defaults.object(forKey: "skipDays") != nil {
+            dayOffset = max(0, defaults.integer(forKey: "skipDays"))
+            persist()
+        }
         if defaults.object(forKey: "fixTags") != nil { showFixTags = defaults.bool(forKey: "fixTags") }
         if defaults.bool(forKey: "easyMode") { easyMode = true }
         guard let screen = defaults.string(forKey: "demoScreen") else { return }
@@ -493,6 +836,10 @@ final class AppModel {
         case "drops": open(.drops)
         case "orders": open(.orders)
         case "me": open(.me)
+        case "engine": show(.engine)
+        case "inbox": show(.inbox)
+        case "wallet": show(.wallet)
+        case "privacy": show(.privacy)
         case "menu":
             if mode == nil { mode = .takeaway }
             open(.menu)
@@ -512,6 +859,9 @@ final class AppModel {
         case "modesheet":
             mode = nil
             showModeSheet = true
+        case "branches", "recent":
+            branchTab = screen == "recent" ? .recent : .nearby
+            open(.home, [.branch])
         case "fixmap":
             showFixMap = true
         default:

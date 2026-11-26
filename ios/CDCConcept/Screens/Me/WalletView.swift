@@ -23,31 +23,57 @@ struct WalletView: View {
                 .foregroundStyle(Theme.brown)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
+
                 SectionLabel("Coupons")
-                ForEach(model.coupons) { coupon in
-                    HStack {
+                if model.walletCoupons.isEmpty {
+                    Text(model.isSignedIn ? "No coupons right now." : "Sign in to see your coupons.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.mute)
+                }
+                ForEach(model.walletCoupons) { coupon in
+                    HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coupon.title).font(.subheadline.weight(.bold))
                             Text(coupon.detail).font(.caption).foregroundStyle(Theme.mute)
+                            Text(coupon.origin).font(.caption2.weight(.semibold)).foregroundStyle(Theme.brownSoft)
                         }
                         Spacer()
                         CouponStatusPill(status: coupon.status)
                     }
                     .card()
                 }
+
+                if !model.couponHistory.isEmpty {
+                    SectionLabel("Used recently")
+                    ForEach(model.couponHistory.prefix(3)) { order in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(order.couponTitle ?? "Coupon").font(.subheadline.weight(.bold))
+                                Text("On order \(order.id) · \(order.placedAt.formatted(.dateTime.day().month(.abbreviated)))")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.mute)
+                            }
+                            Spacer()
+                            Pill(text: "Used", tone: .gray)
+                        }
+                        .card()
+                    }
+                }
+
                 SectionLabel("Points history")
                 VStack(spacing: 0) {
-                    ForEach(model.ledger) { entry in
+                    let entries = Array(model.ledger.prefix(8))
+                    ForEach(entries) { entry in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.detail).font(.subheadline)
-                                Text(entry.date).font(.caption).foregroundStyle(Theme.mute)
+                                Text(entry.date.formatted(.dateTime.day().month(.abbreviated))).font(.caption).foregroundStyle(Theme.mute)
                             }
                             Spacer()
                             Text(entry.delta).font(.subheadline.weight(.bold))
                         }
                         .padding(.vertical, 8)
-                        if entry.id != model.ledger.last?.id {
+                        if entry.id != entries.last?.id {
                             Divider()
                         }
                     }
@@ -69,7 +95,6 @@ struct CouponStatusPill: View {
         switch status {
         case .available: Pill(text: "Available", tone: .ok)
         case .held(let orderID): Pill(text: "Held · \(orderID)", tone: .warn)
-        case .used: Pill(text: "Used", tone: .gray)
         }
     }
 }

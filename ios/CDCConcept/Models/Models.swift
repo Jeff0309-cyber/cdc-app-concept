@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum DiningMode: String, Hashable, CaseIterable {
+enum DiningMode: String, Hashable, CaseIterable, Codable {
     case dineIn, takeaway
 
     var title: String { self == .dineIn ? "Dine-in" : "Takeaway" }
@@ -10,14 +10,84 @@ enum DiningMode: String, Hashable, CaseIterable {
     var color: Color { self == .dineIn ? Theme.brown : Theme.orange }
 }
 
+/// The three regions Café de Coral groups its branch list by.
+enum Region: String, CaseIterable, Identifiable, Hashable {
+    case island, kowloon, newTerritories
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .island: "HK Island"
+        case .kowloon: "Kowloon"
+        case .newTerritories: "New Territories"
+        }
+    }
+
+    /// Fits the filter chips on one line.
+    var shortTitle: String { self == .newTerritories ? "NT" : title }
+
+    var zh: String {
+        switch self {
+        case .island: "香港區"
+        case .kowloon: "九龍區"
+        case .newTerritories: "新界區"
+        }
+    }
+}
+
+struct Coordinate: Hashable {
+    let latitude: Double
+    let longitude: Double
+
+    /// Straight-line (great-circle) distance in kilometres.
+    func kilometres(to other: Coordinate) -> Double {
+        let radians = Double.pi / 180
+        let dLat = (other.latitude - latitude) * radians
+        let dLon = (other.longitude - longitude) * radians
+        let h = sin(dLat / 2) * sin(dLat / 2)
+            + cos(latitude * radians) * cos(other.latitude * radians) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * 6371 * asin(min(1, h.squareRoot()))
+    }
+}
+
 struct Branch: Identifiable, Hashable {
     let id: String
     let zh: String
     let area: String
     let address: String
-    let km: Double
+    /// The address exactly as Café de Coral's branch list gives it.
+    let addressZH: String
+    let region: Region
+    let coordinate: Coordinate
     let waitMinutes: Int
     let isBusy: Bool
+
+    /// Distance from the demo location. A real build would use the phone's location.
+    var km: Double { SampleData.demoLocation.kilometres(to: coordinate) }
+
+    var distanceText: String {
+        let km = km
+        if km < 1 { return "\(Int((km * 100).rounded()) * 10) m" }
+        return km < 10
+            ? "\(km.formatted(.number.precision(.fractionLength(1)))) km"
+            : "\(Int(km.rounded())) km"
+    }
+
+    /// Short forms people type, e.g. "TST" for Tsim Sha Tsui.
+    private static let nicknames: [String: String] = [
+        "Tsim Sha Tsui": "TST", "Mong Kok": "MK", "Causeway Bay": "CWB", "Tseung Kwan O": "TKO",
+        "Sham Shui Po": "SSP", "Kwun Tong": "KT", "Wong Tai Sin": "WTS", "To Kwa Wan": "TKW",
+        "Tsuen Wan": "TW", "Yuen Long": "YL", "Tuen Mun": "TM",
+    ]
+
+    /// Matches the branch name, district, street (English or Chinese) or region.
+    func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        if query.isEmpty { return true }
+        let fields = [zh, area, address, addressZH, region.title, region.zh, Branch.nicknames[area] ?? ""]
+        return fields.contains { $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
 }
 
 enum MenuCategory: String, CaseIterable, Identifiable {
@@ -37,6 +107,23 @@ enum MenuCategory: String, CaseIterable, Identifiable {
         case .snacks: "Snacks 小食"
         }
     }
+
+    /// How the category reads in a sentence: "You order curry most".
+    var phrase: String {
+        switch self {
+        case .signature: "baked dishes"
+        case .chicken: "Hainan chicken"
+        case .curry: "curry"
+        case .claypot: "claypot rice"
+        case .hotpot: "hotpot"
+        case .healthy: "lighter sets"
+        case .drinks: "drinks"
+        case .snacks: "snacks"
+        }
+    }
+
+    /// Main dishes decide someone's taste. Drinks and snacks are add-ons.
+    var isMain: Bool { self != .drinks && self != .snacks }
 }
 
 enum Stock: Hashable {
@@ -56,6 +143,8 @@ struct MenuItem: Identifiable, Hashable {
     var stock: Stock = .plenty
     var tag: String? = nil
     var alternativeID: String? = nil
+    /// New on the menu. Used for first access and for win-back step 1.
+    var isNew = false
 
     var color: Color { Color(hex: colorHex) }
     var isSoldOut: Bool { stock == .soldOut }
@@ -66,7 +155,7 @@ struct MenuItem: Identifiable, Hashable {
     }
 }
 
-struct CartLine: Identifiable, Hashable {
+struct CartLine: Identifiable, Hashable, Codable {
     let itemID: String
     var quantity: Int
     var id: String { itemID }
@@ -76,21 +165,21 @@ enum CouponStatus: Hashable {
     case available
     /// Reserved while a payment is in flight. Only spent once the payment succeeds.
     case held(orderID: String)
-    case used
 }
 
+/// An offer the behaviour engine has put in the member's wallet.
 struct Coupon: Identifiable, Hashable {
     let id: String
     let title: String
-    var detail: String
+    let detail: String
     let value: Double
     let minimumSpend: Double
-    var status: CouponStatus
-
-    var isUsed: Bool { status == .used }
+    /// When set, the coupon only works on an order that includes this dish.
+    var itemID: String? = nil
+    var status: CouponStatus = .available
 }
 
-enum PaymentMethod: String, CaseIterable, Identifiable {
+enum PaymentMethod: String, CaseIterable, Identifiable, Codable {
     case octopus, applePay, googlePay, card, payMe, alipayHK, weChatPay
 
     var id: String { rawValue }
@@ -117,13 +206,14 @@ enum PaymentMethod: String, CaseIterable, Identifiable {
     }
 }
 
-enum OrderStatus: Hashable {
+enum OrderStatus: Hashable, Codable {
     case awaitingPayment, inProgress, collected
 }
 
-struct Order: Identifiable, Hashable {
+/// One order. Paid orders are also the behaviour record: when, where, what, and whether a coupon was used.
+struct Order: Identifiable, Hashable, Codable {
     let id: String
-    var date: String
+    var placedAt: Date
     var lines: [CartLine]
     var total: Double
     var mode: DiningMode
@@ -134,6 +224,9 @@ struct Order: Identifiable, Hashable {
     var stage: Int
     var isGuest = false
     var couponID: String? = nil
+    var couponTitle: String? = nil
+
+    var usedCoupon: Bool { couponID != nil }
 
     var stageTitle: String {
         switch status {
@@ -144,17 +237,39 @@ struct Order: Identifiable, Hashable {
     }
 }
 
+extension Coupon {
+    /// Where the coupon came from, shown in the wallet.
+    var origin: String {
+        if id == SampleData.pointsCoupon.id { return "Bought with points" }
+        if id.hasPrefix("first-") { return "First access for Curious Regulars" }
+        if id.hasPrefix("gift-") { return "Win-back step 2" }
+        if id.hasPrefix("welcome-back") { return "Win-back step 3" }
+        return "Club 100"
+    }
+}
+
 struct LedgerEntry: Identifiable, Hashable {
-    let id = UUID()
-    let date: String
+    let id: String
+    let date: Date
     let detail: String
     let delta: String
 }
 
-struct Pick: Identifiable {
+/// A dish suggested on Home, with the reason it was suggested.
+struct Pick: Identifiable, Hashable {
     let itemID: String
     let reason: String
+    /// True when the reason comes from the member's own orders.
+    var isPersonal = true
     var id: String { itemID }
+}
+
+/// A sample member for the pitch. Each one has a different order history.
+struct SampleCustomer: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let story: String
+    let phoneTail: String
 }
 
 struct UpcomingDrop: Identifiable {
@@ -170,9 +285,13 @@ struct PickupSlot: Identifiable {
 }
 
 /// Where a "Show me" button in the review → fix map jumps to.
-enum DemoTarget {
-    case paymentHang, chargedNoTicket, checkout, octopus, orders, homeAskMode, menuAskMode
+enum DemoTarget: Hashable {
+    case paymentHang, chargedNoTicket, checkout, octopus, orders, guestOrders, homeAskMode, menuAskMode
     case favourites, stock, wallet, signIn, pastOrder, home, inbox, privacy, feedback, fixed, drops
+    /// The behaviour engine screen.
+    case engine
+    /// Home, signed in as one of the sample customers.
+    case customer(String)
 }
 
 struct ReviewFix: Identifiable {

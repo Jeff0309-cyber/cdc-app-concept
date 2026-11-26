@@ -196,6 +196,7 @@ textarea{width:100%;margin:12px 0 4px;border:1.5px solid var(--line);border-radi
 .seg3{display:flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px;margin-bottom:14px}
 .seg3 button{flex:1;border:0;background:none;border-radius:9px;padding:8px;font-size:13px;font-weight:700}
 .seg3 button.on{background:var(--brown);color:#fff}
+.brsearch{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;margin-bottom:12px;background:#fff}
 .brow{display:flex!important;gap:10px;align-items:center;cursor:pointer}
 .brow.on{border-color:var(--brown);box-shadow:inset 0 0 0 1px var(--brown)}
 .heart{border:0;background:none;color:#D8CFC2;padding:6px}
@@ -282,11 +283,36 @@ const icon=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" strok
 
 // ---------- data (prices from the current app, Nov 2026) ----------
 const BR=[
- {id:'hkbc',zh:'香港商業中心',area:'Sai Wan',addr:'186-191 Connaught Rd West',km:0.44,wait:6,busy:'Normal'},
- {id:'north',zh:'北街',area:'Kennedy Town',addr:'16 North Street',km:0.60,wait:9,busy:'Normal'},
- {id:'pakdat',zh:'八達大廈',area:'Sai Ying Pun',addr:"292 Queen's Road West",km:0.87,wait:14,busy:'Busy'},
- {id:'infinitus',zh:'無限極廣場',area:'Sheung Wan',addr:'199 Des Voeux Road Central',km:1.98,wait:11,busy:'Busy'},
- {id:'csw',zh:'長沙灣道',area:'Sham Shui Po',addr:'241 Cheung Sha Wan Road, 1/F',km:4.2,wait:7,busy:'Normal'}
+ {"id":"hkbc","zh":"香港商業中心","area":"Sai Wan","addr":"Hong Kong Commercial Centre, 186-191 Connaught Road West, 1/F","zaddr":"西環干諾道西186-191號香港商業中心一樓119號舖","region":"island","km":0.35,"wait":6,"busy":"Normal"},
+ {"id":"north","zh":"北街","area":"Kennedy Town","addr":"16-30 North Street, G/F","zaddr":"堅尼地城北街16-30號建隆樓地下","region":"island","km":0.64,"wait":9,"busy":"Normal"},
+ {"id":"pakdat","zh":"八達大廈","area":"Sai Ying Pun","addr":"292-298 Queen's Road West","zaddr":"皇后大道西292-298號八達大廈中層地下","region":"island","km":0.79,"wait":14,"busy":"Busy"},
+ {"id":"infinitus","zh":"無限極廣場","area":"Sheung Wan","addr":"Infinitus Plaza, 199 Des Voeux Road Central, 1/F","zaddr":"上環德輔道中199號無限極廣場一樓108號舖","region":"island","km":1.94,"wait":11,"busy":"Busy"},
+ {"id":"lungkee","zh":"龍記大廈","area":"Sheung Wan","addr":"267-275 Des Voeux Road Central, G/F & 1/F","zaddr":"香港德輔道中267-275號龍記大廈地下(入口)及一樓","region":"island","km":1.75,"wait":8,"busy":"Normal"},
+ {"id":"melbourne","zh":"萬邦行","area":"Central","addr":"Melbourne Plaza, 33 Queen's Road Central, G/F","zaddr":"中環皇后大道中33號萬邦行地下G1-B部份及G2號舖","region":"island","km":2.23,"wait":15,"busy":"Busy"},
+ {"id":"wanchai","zh":"新世紀廣場","area":"Wan Chai","addr":"161-163 Wan Chai Road, 1/F","zaddr":"灣仔道新世紀廣場161-163號一樓","region":"island","km":4.37,"wait":9,"busy":"Normal"},
+ {"id":"percival","zh":"軒尼詩大廈","area":"Causeway Bay","addr":"48 Percival Street, 3/F","zaddr":"銅鑼灣波斯富街48號 軒尼詩大廈3樓","region":"island","km":4.97,"wait":12,"busy":"Busy"},
+ {"id":"metropole","zh":"新都城大廈","area":"North Point","addr":"Metropole Building, 416-438 King's Road, G/F","zaddr":"英皇道416-438號新都城大廈地下","region":"island","km":6.65,"wait":8,"busy":"Normal"},
+ {"id":"quarrybay","zh":"糖廠街","area":"Quarry Bay","addr":"969-971 King's Road & 1-5 Tong Chong Street, G/F","zaddr":"鰂魚涌英皇道969-971號及糖廠街1-5號地下H及I舖","region":"island","km":7.77,"wait":7,"busy":"Normal"},
+ {"id":"cityplaza","zh":"太古城中心","area":"Tai Koo","addr":"Cityplaza, 18 Taikoo Shing Road, 1/F","zaddr":"香港港島東太古城道18號太古城中心一樓121及122號舖","region":"island","km":8.51,"wait":13,"busy":"Busy"},
+ {"id":"aberdeen","zh":"香港仔中心","area":"Aberdeen","addr":"Aberdeen Centre Phase 3, G/F","zaddr":"香港仔中心第三期地下15及16號商舖","region":"island","km":4.49,"wait":6,"busy":"Normal"},
+ {"id":"starhouse","zh":"星光行","area":"Tsim Sha Tsui","addr":"Star House, 3 Salisbury Road, Basement","zaddr":"尖沙咀梳士巴利道3號星光行地庫B7,B21,B22及B27","region":"kowloon","km":3.71,"wait":16,"busy":"Busy"},
+ {"id":"jordan","zh":"百誠大廈","area":"Jordan","addr":"31-37 Jordan Road, 1/F","zaddr":"佐敦道31-37號百誠大廈一樓","region":"kowloon","km":4.35,"wait":9,"busy":"Normal"},
+ {"id":"argyle","zh":"旺角中心","area":"Mong Kok","addr":"688 Nathan Road, Basement","zaddr":"旺角彌敦道688號旺角中心第一期地庫","region":"kowloon","km":5.34,"wait":14,"busy":"Busy"},
+ {"id":"csw","zh":"長沙灣道","area":"Sham Shui Po","addr":"241 Cheung Sha Wan Road, 1/F","zaddr":"長沙灣道241號桂祥大廈一樓","region":"kowloon","km":5.89,"wait":7,"busy":"Normal"},
+ {"id":"taipord","zh":"曉尚","area":"Sham Shui Po","addr":"188 Tai Po Road, G/F","zaddr":"九龍大埔道188號曉尚2,3,5-9號地舖","region":"kowloon","km":6.14,"wait":5,"busy":"Normal"},
+ {"id":"kcplaza","zh":"九龍城廣場","area":"Kowloon City","addr":"Kowloon City Plaza, 128 Carpenter Road","zaddr":"九龍城賈炳達道128號九龍城廣場UG09-10號","region":"kowloon","km":7.5,"wait":10,"busy":"Normal"},
+ {"id":"tokwawan","zh":"永德大廈","area":"To Kwa Wan","addr":"77 Pak Tai Street, G/F & 1/F","zaddr":"九龍北帝街77號永德大廈一樓全層及地下","region":"kowloon","km":6.94,"wait":8,"busy":"Normal"},
+ {"id":"hongning","zh":"冠天閣","area":"Kwun Tong","addr":"11 Hong Ning Road, 1/F & 2/F","zaddr":"觀塘康寧道11號冠天閣一樓及二樓","region":"kowloon","km":9.68,"wait":9,"busy":"Normal"},
+ {"id":"millennium","zh":"創紀之城一期","area":"Kwun Tong","addr":"Millennium City 1, 388 Kwun Tong Road, G/F","zaddr":"觀塘道388號創紀之城一期地下1B號舖","region":"kowloon","km":9.51,"wait":15,"busy":"Busy"},
+ {"id":"kaitak","zh":"啟德花園","area":"Wong Tai Sin","addr":"Kai Tak Garden, 121 Choi Hung Road, 1/F","zaddr":"九龍黃大仙彩虹道121號啟德花園商場一樓8B及9號舖","region":"kowloon","km":8.53,"wait":7,"busy":"Normal"},
+ {"id":"tsuenwan","zh":"荃灣中心","area":"Tsuen Wan","addr":"Tsuen Wan Centre, Blocks 15-17, G/F","zaddr":"荃灣中心15-17座地下51-70號","region":"nt","km":10.88,"wait":10,"busy":"Normal"},
+ {"id":"kwaichung","zh":"葵涌廣場","area":"Kwai Chung","addr":"Kwai Chung Plaza, 1/F","zaddr":"葵涌葵涌廣場13-18號一樓","region":"nt","km":8.26,"wait":12,"busy":"Busy"},
+ {"id":"cityone","zh":"沙田第一城","area":"Sha Tin","addr":"City One Shatin, 1 Ngan Shing Street, 1/F","zaddr":"沙田銀城街一號沙田第一城第一城中心一樓","region":"nt","km":13.42,"wait":8,"busy":"Normal"},
+ {"id":"uptown","zh":"新達廣場","area":"Tai Po","addr":"Uptown Plaza, 9 Nam Wan Road, 1/F","zaddr":"大埔南運路9號新達廣場一樓53號舖","region":"nt","km":18.13,"wait":9,"busy":"Normal"},
+ {"id":"trend","zh":"屯門時代廣場","area":"Tuen Mun","addr":"Trend Plaza South Wing, 2 Tuen Lung Street, 1/F","zaddr":"屯門屯隆街2號屯門時代廣場南翼1樓23 – 25號鋪","region":"nt","km":20.38,"wait":11,"busy":"Busy"},
+ {"id":"fairview","zh":"錦繡花園","area":"Yuen Long","addr":"Fairview Park Town Centre, Block B, G/F","zaddr":"元朗錦繡花園市中心B座地下A號舖","region":"nt","km":22.57,"wait":5,"busy":"Normal"},
+ {"id":"tsuilam","zh":"翠林","area":"Tseung Kwan O","addr":"Tsui Lam Shopping Centre, Shop 108","zaddr":"將軍澳翠林邨商場108號舖","region":"nt","km":12.36,"wait":6,"busy":"Normal"},
+ {"id":"yattung","zh":"逸東","area":"Tung Chung","addr":"Yat Tung Shopping Centre, Shop 221","zaddr":"東涌逸東商場221號商舖","region":"nt","km":20.59,"wait":7,"busy":"Normal"}
 ];
 const CATS=[['sig','Signatures 招牌'],['chicken','Hainan Chicken 海南雞'],['curry','Curry 咖喱'],['claypot','Claypot 煲仔飯'],['hotpot','Hotpot 火鍋'],['healthy','Healthy 夠晒營'],['drinks','Drinks 飲品'],['snacks','Snacks 小食']];
 const M={
@@ -311,7 +337,7 @@ const UPCOMING=[['ws','Winter Solstice 冬至','Dec 21 · Poon choi for two'],['
 const STAMPS=['1968','奶茶','焗飯','叉燒','蛋撻','紅豆冰','海南雞','2026'];
 const FTAGS=['Food hot & fresh','Quick','Clean table','Friendly staff','Long wait','Food cold','Wrong order','App problem'];
 
-const S={screen:'home',tab:'home',stack:[],mode:null,branch:'csw',fav:['csw','hkbc','pakdat'],branchTab:'near',cat:'sig',cart:{},couponApplied:null,pay:'octopus',slot:'asap',
+const S={screen:'home',tab:'home',stack:[],mode:null,branch:'csw',fav:['csw','hkbc','pakdat'],branchTab:'near',breg:'all',bq:'',cat:'sig',cart:{},couponApplied:null,pay:'octopus',slot:'asap',
  coupons:[{id:'c1',t:'$5 off any lunch set',s:'Spend $50+',value:5,min:50,status:'available'},{id:'c2',t:'Free drink upgrade',s:'Any set · this week',value:3,min:40,status:'available'},{id:'c3',t:'$4 off breakfast',s:'Redeemed Nov 3',value:4,min:40,status:'used'}],
  points:1240,
  ledger:[{t:'Nov 14',d:'Order A119 · 長沙灣道',v:'+57 pts'},{t:'Nov 7',d:'Order A102 · 香港商業中心',v:'+67 pts'},{t:'Nov 3',d:'Redeemed $4 breakfast coupon',v:'−200 pts'},{t:'Oct 30',d:'App update 6.0 · balance verified, nothing changed',v:'±0'}],
@@ -331,7 +357,7 @@ const discount=()=>{const c=couponObj();return c&&subtotal()>=c.min?c.value:0};
 const total=()=>r1(Math.max(0,subtotal()-discount()));
 const payName=k=>PAY.find(p=>p[0]===(k||S.pay))[1];
 const tile=(k,sz='')=>`<div class="tile ${sz}" style="background:${M[k].col}">${M[k].g}</div>`;
-const top=t=>`<div class="top"><button class="iconbtn" data-a="back" aria-label="Back">${icon('back')}</button><b>${t}</b></div>`;
+const topBar=t=>`<div class="top"><button class="iconbtn" data-a="back" aria-label="Back">${icon('back')}</button><b>${t}</b></div>`;
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const modeBtns=()=>`<button class="${S.mode==='dine'?'on dine':''}" data-a="mode" data-v="dine">${icon('dine')}<b>Dine-in</b><small>堂食</small></button><button class="${S.mode==='take'?'on take':''}" data-a="mode" data-v="take">${icon('bag')}<b>Takeaway</b><small>外賣自取</small></button>`;
 function modebar(){if(!S.mode)return '';return `<div class="modebar ${S.mode}" data-fix="FIX · Mode banner on every step"><span>${icon(S.mode==='dine'?'dine':'bag')}<b>${S.mode==='dine'?'Dine-in 堂食':'Takeaway 外賣'}</b>· ${br().zh}</span><button data-a="sheet" data-v="mode">Change</button></div>`}
@@ -374,13 +400,23 @@ ${S.active?liveCard():''}
 <button class="card linkrow" data-a="go" data-v="fixed" data-sol="S2 · Feedback loop made visible">${icon('check','green')}<span class="grow"><b>You said, we fixed</b><br><small class="mute">16 app-review complaints, solved</small></span>${icon('right')}</button>
 <div class="pad"></div>`};
 
-SCREENS.branch=()=>{
- let list=S.branchTab==='fav'?BR.filter(b=>S.fav.includes(b.id)):S.branchTab==='last'?[brOf('csw'),brOf('hkbc')]:[...BR].sort((a,b)=>a.km-b.km);
- return top('Choose branch')+`<div class="pad16">
+const REG=[['all','All'],['island','HK Island'],['kowloon','Kowloon'],['nt','NT']];
+const kmText=k=>k<1?Math.round(k*100)*10+' m':k<10?k.toFixed(1)+' km':Math.round(k)+' km';
+const brMatch=(b,q)=>{q=q.trim().toLowerCase();if(!q)return true;const nick={'Tsim Sha Tsui':'tst','Mong Kok':'mk','Causeway Bay':'cwb','Tseung Kwan O':'tko','Sham Shui Po':'ssp'}[b.area]||'';const reg={island:'hk island 香港區',kowloon:'kowloon 九龍區',nt:'new territories 新界區'}[b.region];return [b.zh,b.area,b.addr,b.zaddr,reg,nick].some(f=>f.toLowerCase().includes(q))};
+function branchBase(){if(S.branchTab==='fav')return BR.filter(b=>S.fav.includes(b.id));
+ if(S.branchTab==='last'){const seen=new Set();return S.orders.filter(o=>!seen.has(o.branch)&&seen.add(o.branch)).map(o=>brOf(o.branch)).filter(Boolean)}
+ return [...BR].sort((a,b)=>a.km-b.km).filter(b=>S.breg==='all'||b.region===S.breg)}
+function branchListHTML(){const q=S.bq||'';const list=branchBase().filter(b=>brMatch(b,q));const searching=q.trim()!=='';
+ const sum=searching?(list.length?list.length+(list.length===1?' branch found':' branches found'):''):S.branchTab==='near'?list.length+' branches · nearest first from Sai Wan (demo location)':S.branchTab==='last'&&list.length?'From your order history, most recent first':'';
+ const empty=searching?`No branch matches “${q.replace(/[<>&"]/g,'')}”.<br>Try a district such as Mong Kok or 旺角, or a street name.`:S.branchTab==='fav'?'Tap ♥ on a branch to save it here.':'Branches you order from will show up here.';
+ return (sum?`<div class="mute small" style="margin:12px 0 2px">${sum}</div>`:'')+`<div ${S.branchTab==='fav'?'data-fix="FIX · Shows every favourite, not just 1"':''}>
+ ${list.length?list.map(b=>`<div class="card brow ${S.branch===b.id?'on':''}" data-a="pickbr" data-v="${b.id}"><div class="grow"><b>${b.zh}</b> <span class="mute small">${b.area}</span><div class="mute small">${b.addr}</div><div class="mute" style="font-size:11px">${b.zaddr}</div><div class="row g6" style="margin-top:6px"><span class="tag">${kmText(b.km)}</span><span class="tag ${b.busy==='Busy'?'warn':'ok'}">${icon('clock')} ~${b.wait} min · ${b.busy}</span></div></div><button class="heart ${S.fav.includes(b.id)?'on':''}" data-a="fav" data-v="${b.id}" aria-label="Favourite">${icon('heart')}</button></div>`).join(''):`<div class="empty">${empty}</div>`}
+ </div>`}
+SCREENS.branch=()=>topBar('Choose branch')+`<div class="pad16">
+ <input id="brq" class="brsearch" type="search" placeholder="Branch, district or street · 地區" value="${(S.bq||'').replace(/"/g,'&quot;')}" aria-label="Search branches">
  <div class="seg3">${[['near','Nearby'],['fav','Favourites ('+S.fav.length+')'],['last','Recent']].map(([k,l])=>`<button class="${S.branchTab===k?'on':''}" data-a="btab" data-v="${k}">${l}</button>`).join('')}</div>
- <div ${S.branchTab==='fav'?'data-fix="FIX · Shows every favourite, not just 1"':''}>
- ${list.length?list.map(b=>`<div class="card brow ${S.branch===b.id?'on':''}" data-a="pickbr" data-v="${b.id}"><div class="grow"><b>${b.zh}</b> <span class="mute small">${b.area}</span><div class="mute small">${b.addr}</div><div class="row g6" style="margin-top:6px"><span class="tag">${b.km} km</span><span class="tag ${b.busy==='Busy'?'warn':'ok'}">${icon('clock')} ~${b.wait} min · ${b.busy}</span></div></div><button class="heart ${S.fav.includes(b.id)?'on':''}" data-a="fav" data-v="${b.id}" aria-label="Favourite">${icon('heart')}</button></div>`).join(''):'<div class="empty">Tap ♥ on a branch to save it here.</div>'}
- </div></div>`};
+ ${S.branchTab==='near'?`<div class="chips" style="padding:0;margin-top:12px">${REG.map(([k,l])=>`<button class="chip ${S.breg===k?'on':''}" data-a="breg" data-v="${k}">${l}${k==='all'?'':' '+BR.filter(b=>b.region===k).length}</button>`).join('')}</div>`:''}
+ <div id="brlist">${branchListHTML()}</div></div>`;
 
 function itemRow(k){const it=M[k];
  if(it.st==='out')return `<div class="item out">${tile(k)}<div class="grow"><b>${it.n}</b><div class="zh">${it.z}</div><span class="tag gray">Sold out at ${br().zh}</span><button class="swap" data-a="swap" data-v="${it.alt}">Try ${M[it.alt].n} · ${money(M[it.alt].p)} →</button></div></div>`;
@@ -397,9 +433,9 @@ SCREENS.menu=()=>{
 
 const SLOTS=()=>[['asap','ASAP','~'+br().wait+' min'],['1245','12:45','Quieter'],['1300','13:00',''],['1315','13:15','Quietest']];
 SCREENS.checkout=()=>{
- if(!cartCount())return top('Checkout')+`<div class="empty">Your cart is empty.<button class="btn primary" data-a="tab" data-v="menu">Browse menu</button></div>`;
+ if(!cartCount())return topBar('Checkout')+`<div class="empty">Your cart is empty.<button class="btn primary" data-a="tab" data-v="menu">Browse menu</button></div>`;
  const sub=subtotal(),d=discount(),tot=total();
- return top('Checkout')+`<div class="pad16">
+ return topBar('Checkout')+`<div class="pad16">
  ${S.mode?modebar():`<button class="card warnbox" data-a="sheet" data-v="mode">Choose dine-in or takeaway to continue →</button>`}
  <div class="lbl">Your order</div>
  <div class="card">${Object.entries(S.cart).map(([k,q])=>`<div class="line">${tile(k,'sm')}<span class="grow">${M[k].n}<br><small class="mute">${M[k].z}</small></span>${qty(k)}<b class="w50">${money(r1(M[k].p*q))}</b></div>`).join('')}</div>
@@ -428,9 +464,9 @@ SCREENS.payissue=()=>{const o=S.pending;const c=o&&o.coupon?S.coupons.find(x=>x.
 <button class="btn full" data-a="payother">Pay another way</button>
 <button class="btn ghost full" data-a="cancelpay">Cancel order</button></div>`};
 
-SCREENS.order=()=>{const o=S.orders.find(x=>x.id===S.viewOrder)||S.active;if(!o)return top('Order')+'<div class="empty">No order selected.</div>';
+SCREENS.order=()=>{const o=S.orders.find(x=>x.id===S.viewOrder)||S.active;if(!o)return topBar('Order')+'<div class="empty">No order selected.</div>';
  const st=o.stage==null?2:o.stage;
- return top('Order '+o.id)+`<div class="pad16">
+ return topBar('Order '+o.id)+`<div class="pad16">
  <div class="card ordercard" data-fix="FIX · Number + QR that staff scan">
   <div class="mute small"><span class="tag ${o.mode}">${o.mode==='dine'?'DINE-IN 堂食':'TAKEAWAY 外賣'}</span> · ${brOf(o.branch).zh}</div>
   <div class="bigno">${o.id}</div>${qr(o.id)}
@@ -480,7 +516,7 @@ ${S.signedIn?`<div class="card prof"><div class="avatar">C</div><div class="grow
  ${S.signedIn?`<button class="mrow" data-a="signout">${icon('back')}<span>Sign out</span></button>`:''}
 </div></div>`;
 
-SCREENS.wallet=()=>top('Wallet')+`<div class="pad16">
+SCREENS.wallet=()=>topBar('Wallet')+`<div class="pad16">
 <div class="card backup" data-fix="FIX · Backed up, updates can't wipe it">${icon('shield')}<span>Backed up to your Club 100 account. App updates never reset your points or coupons.</span></div>
 <div class="pts">${S.points.toLocaleString()} <small>pts</small></div>
 <div class="lbl">Coupons</div>
@@ -488,14 +524,14 @@ ${S.coupons.map(c=>`<div class="card cprow"><div class="grow"><b>${c.t}</b><div 
 <div class="lbl">Points history</div>
 <div class="card">${S.ledger.map(l=>`<div class="line"><span class="grow">${l.d}<br><small class="mute">${l.t}</small></span><b>${l.v}</b></div>`).join('')}</div></div>`;
 
-SCREENS.inbox=()=>top('Inbox')+`<div class="pad16"><div data-sol="S1 · Win-back: new item → gift → discount last">
+SCREENS.inbox=()=>topBar('Inbox')+`<div class="pad16"><div data-sol="S1 · Win-back: new item → gift → discount last">
 <div class="card msg"><div class="eyebrow">NEW FOR YOU</div><b>Teriyaki Eel & Chicken Baked Rice is here</b><p class="mute">You order baked rice most weeks, so we wanted you to hear about it first.</p><button class="btn primary" data-a="addgo" data-v="p3">Add to order</button>
 <details><summary>Why am I seeing this?</summary><p class="mute" style="margin-top:6px">Step 1 of 3: something new that matches what you usually order. We try this before any discount.</p></details></div>
 <div class="card msg"><div class="eyebrow">ON US</div><b>Free drink upgrade this week</b><p class="mute">Already in your wallet. Works with any set.</p><button class="btn" data-a="go" data-v="wallet">View coupon</button>
 <details><summary>Why am I seeing this?</summary><p class="mute" style="margin-top:6px">Step 2 of 3: a small gift. A discount only comes later, and only if needed.</p></details></div>
 </div><p class="note">${icon('shield')} At most ${S.cap} message${S.cap>1?'s':''} a week. <a data-a="go" data-v="privacy">Change</a></p></div>`;
 
-SCREENS.privacy=()=>top('Privacy & messages')+`<div class="pad16"><div class="card" data-sol="S1 · Responsible AI controls (PDPO)">
+SCREENS.privacy=()=>topBar('Privacy & messages')+`<div class="pad16"><div class="card" data-sol="S1 · Responsible AI controls (PDPO)">
 <button class="mrow" data-a="pers"><span>Personalised picks<small>Uses only your order history in this account</small></span><span class="sw ${S.pers?'on':''}"></span></button>
 <button class="mrow" data-a="push"><span>Offers by notification<small>Opt-in, never by SMS</small></span><span class="sw ${S.push?'on':''}"></span></button>
 <div class="mrow"><span>Messages per week, at most<small>We'll never send more than this</small></span><div class="seg">${[1,2,3].map(n=>`<button class="${S.cap===n?'on':''}" data-a="cap" data-v="${n}">${n}</button>`).join('')}</div></div>
@@ -505,7 +541,7 @@ SCREENS.privacy=()=>top('Privacy & messages')+`<div class="pad16"><div class="ca
 <button class="mrow" data-a="toast" data-v="Request received. Personal data will be deleted in 30 days"><span>Delete my personal data</span>${icon('right')}</button>
 </div><p class="note">${icon('shield')} Personalisation is opt-in. We never sell your data.</p></div>`;
 
-SCREENS.feedback=()=>top('Rate your meal')+`<div class="pad16"><div class="card" data-sol="S2 · Goes straight to the store manager">
+SCREENS.feedback=()=>topBar('Rate your meal')+`<div class="pad16"><div class="card" data-sol="S2 · Goes straight to the store manager">
 <div class="h3">How was order ${S.viewOrder||(S.active&&S.active.id)||'A119'}?</div>
 <div class="stars">${[1,2,3,4,5].map(i=>`<button data-a="star" data-v="${i}" class="${i<=S.rating?'on':''}" aria-label="${i} stars">${icon('star')}</button>`).join('')}</div>
 <div class="lbl" style="margin-top:4px">What stood out?</div>
@@ -514,9 +550,9 @@ SCREENS.feedback=()=>top('Rate your meal')+`<div class="pad16"><div class="card"
 <button class="btn primary full" data-a="sendfb" ${S.rating?'':'disabled'}>Send to the store manager</button>
 </div><p class="note">${icon('check')} Problems that keep coming up are listed in "You said, we fixed" once they are solved.</p></div>`;
 
-SCREENS.fixed=()=>top('You said, we fixed')+`<div class="pad16"><p class="mute small" style="margin-bottom:12px">Real complaints from App Store reviews, and what we changed.</p>${REVIEWS.map(r=>`<div class="card fx"><div class="q">"${r.q}"</div><div class="row g6">${icon('check','green')}<span>${r.fix}</span></div></div>`).join('')}</div>`;
+SCREENS.fixed=()=>topBar('You said, we fixed')+`<div class="pad16"><p class="mute small" style="margin-bottom:12px">Real complaints from App Store reviews, and what we changed.</p>${REVIEWS.map(r=>`<div class="card fx"><div class="q">"${r.q}"</div><div class="row g6">${icon('check','green')}<span>${r.fix}</span></div></div>`).join('')}</div>`;
 
-SCREENS.login=()=>top('Sign in')+`<div class="pad16"><div class="brandmark">大家樂<small>Club 100</small></div>
+SCREENS.login=()=>topBar('Sign in')+`<div class="pad16"><div class="brandmark">大家樂<small>Club 100</small></div>
 <div class="card" data-fix="FIX · Phone + code only">
  <div class="lbl" style="margin-top:0">Mobile number</div><div class="phoneinput"><span>+852</span><input value="9123 2316" aria-label="Phone number" inputmode="tel"></div>
  ${S.otp?`<div class="lbl">6-digit code sent by SMS</div><div class="otp">${'482913'.split('').map(d=>`<span>${d}</span>`).join('')}</div><button class="btn primary full" data-a="signin">Verify & sign in</button>`:`<button class="btn primary full" data-a="otp">Send code</button>`}
@@ -598,7 +634,7 @@ const A={
  go:v=>go(v),back:()=>back(),tab:v=>tabTo(v),
  mode:v=>{S.mode=v;if(S.sheet){S.sheet=null;if(S.sheetNext==='usual'){S.sheetNext=null;usual();return}}render();toast(v==='dine'?'Dine-in selected':'Takeaway selected')},
  sheet:v=>{S.sheet=v;render()},closesheet:()=>{S.sheet=null;S.sheetNext=null;render()},
- btab:v=>{S.branchTab=v;render()},
+ btab:v=>{S.branchTab=v;render()},breg:v=>{S.breg=S.breg===v&&v!=='all'?'all':v;render()},
  pickbr:v=>{S.branch=v;back();toast('Branch set to '+brOf(v).zh)},
  fav:v=>{S.fav=S.fav.includes(v)?S.fav.filter(x=>x!==v):[...S.fav,v];render()},
  cat:v=>{S.cat=v;render()},
@@ -630,6 +666,7 @@ const A={
  pins:()=>{S.pins=!S.pins;render()},
  show:v=>{const r=[...REVIEWS,...SOLS].find(x=>x.k===v);S.sheet=null;r.go();if(innerWidth<920)document.querySelector('.phone').scrollIntoView({behavior:'smooth'})}
 };
+document.addEventListener('input',e=>{if(e.target.id==='brq'){S.bq=e.target.value;$('#brlist').innerHTML=branchListHTML()}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const f=A[t.dataset.a];if(f){e.preventDefault();f(t.dataset.v,t)}});
 
 // ---------- side panel ----------

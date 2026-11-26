@@ -43,7 +43,7 @@ struct OrderRow: View {
                             Pill(text: "Guest · on this phone", tone: .gray)
                         }
                     }
-                    Text("\(order.date) · \(model.branch(order.branchID).zh) · \(model.summary(of: order))")
+                    Text("\(order.placedAt.formatted(.dateTime.day().month(.abbreviated))) · \(model.branch(order.branchID).zh) · \(model.summary(of: order))")
                         .font(.caption)
                         .foregroundStyle(Theme.mute)
                         .lineLimit(2)

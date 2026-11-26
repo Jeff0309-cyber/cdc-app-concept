@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Responsible-AI controls from the deck: opt-in personalisation, a weekly message cap, and data rights under the PDPO.
+/// Responsible-AI controls from the deck. Each switch really changes what the app does with the member's orders.
 struct PrivacyView: View {
     @Environment(AppModel.self) private var model
 
@@ -8,27 +8,32 @@ struct PrivacyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Toggle(isOn: model.binding(\.personalisedPicks)) {
-                        rowLabel("Personalised picks", "Uses only your order history in this account")
+                    Toggle(isOn: model.settingBinding(\.personalisedPicks)) {
+                        rowLabel("Personalise with my orders",
+                                 "Your usual, streaks, picks and offers. Off: Home is the same for everyone.")
                     }
                     Divider()
-                    Toggle(isOn: model.binding(\.pushOffers)) {
-                        rowLabel("Offers by notification", "Opt-in, never by SMS")
+                    Toggle(isOn: model.settingBinding(\.offerMessages)) {
+                        rowLabel("Offer messages", "Messages in your Inbox. Off: no messages at all.")
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 8) {
                         rowLabel("Messages per week, at most", "We'll never send more than this")
-                        Picker("Messages per week", selection: model.binding(\.weeklyMessageCap)) {
+                        Picker("Messages per week", selection: model.settingBinding(\.weeklyMessageCap)) {
                             ForEach(1...3, id: \.self) { count in
                                 Text("\(count)").tag(count)
                             }
                         }
                         .pickerStyle(.segmented)
+                        .disabled(!model.settings.offerMessages)
                     }
                 }
                 .tint(Theme.green)
                 .card()
                 .solutionTag("S1 · Responsible AI controls (PDPO)")
+
+                NoteRow(systemImage: "tray.full",
+                        text: "Your orders are always saved in Orders, whatever you choose here. These switches decide whether we use them.")
 
                 VStack(spacing: 0) {
                     Button { model.flash("A copy of your data will be emailed within 7 days") } label: {

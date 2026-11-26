@@ -9,7 +9,7 @@ struct MeView: View {
                 profile
                 HStack(spacing: 10) {
                     statTile(value: model.points.formatted(), label: "points")
-                    statTile(value: "\(model.availableCoupons)", label: "coupons")
+                    statTile(value: "\(model.walletCoupons.count)", label: "coupons")
                 }
                 settings
                 pitchCard
@@ -23,10 +23,10 @@ struct MeView: View {
     @ViewBuilder private var profile: some View {
         if model.isSignedIn {
             HStack(spacing: 12) {
-                avatar("C")
+                avatar(String(model.customer.name.prefix(1)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Club 100 member").font(.headline)
-                    Text("+852 •••• 2316 · signed in with phone only").font(.caption).foregroundStyle(Theme.mute)
+                    Text("\(model.customer.name) · Club 100 member").font(.headline)
+                    Text("+852 •••• \(model.customer.phoneTail) · signed in with phone only").font(.caption).foregroundStyle(Theme.mute)
                 }
             }
             .card()
@@ -116,10 +116,14 @@ struct MeView: View {
     private var pitchCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Eyebrow("PITCH DEMO · TEAM 26210")
-            Toggle("Show fix tags", isOn: model.binding(\.showFixTags))
+            Toggle("Show fix tags and pitch controls", isOn: model.binding(\.showFixTags))
             Toggle("Simulate a payment hang", isOn: model.binding(\.simulatePaymentHang))
+            NavigationLink(value: Route.engine) {
+                Label("Open the behaviour engine", systemImage: "gearshape.2")
+            }
+            .buttonStyle(PrimaryButtonStyle())
             Button("Open the review → fix map") { model.showFixMap = true }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(SecondaryButtonStyle())
         }
         .font(.subheadline)
         .tint(Theme.green)

@@ -68,8 +68,8 @@ struct PaymentFlowView: View {
     }
 
     private var couponLine: String {
-        if let couponID = order?.couponID, let coupon = model.coupons.first(where: { $0.id == couponID }) {
-            return "Your coupon “\(coupon.title)” is held, not spent"
+        if let title = order?.couponTitle {
+            return "Your coupon “\(title)” is held, not spent"
         }
         return "No coupon was used on this order"
     }

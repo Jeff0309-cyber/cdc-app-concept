@@ -64,6 +64,22 @@
       </BuildableProductRunnable>
       <CommandLineArguments>
          <CommandLineArgument
+            argument = "-resetDemo YES"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-customer ivy"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-skipDays 14"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-demoScreen engine"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
             argument = "-demoScreen r1"
             isEnabled = "NO">
          </CommandLineArgument>
@@ -77,6 +93,10 @@
          </CommandLineArgument>
          <CommandLineArgument
             argument = "-demoScreen fixmap"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-demoScreen branches"
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument

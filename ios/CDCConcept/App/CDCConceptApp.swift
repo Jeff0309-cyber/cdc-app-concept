@@ -30,6 +30,7 @@ enum Route: Hashable {
     case feedback(String)
     case fixed
     case signIn
+    case engine
 }
 
 struct RootView: View {
@@ -99,6 +100,7 @@ struct RouteView: View {
         case .feedback(let id): FeedbackView(orderID: id)
         case .fixed: FixedView()
         case .signIn: SignInView()
+        case .engine: EngineView()
         }
     }
 }

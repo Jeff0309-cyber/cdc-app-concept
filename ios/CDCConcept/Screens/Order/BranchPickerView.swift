@@ -3,10 +3,25 @@ import SwiftUI
 struct BranchPickerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    // Launch arguments `-branchSearch 旺角` and `-branchRegion kowloon` preset these for rehearsals.
+    @State private var query = UserDefaults.standard.string(forKey: "branchSearch") ?? ""
+    @State private var region = UserDefaults.standard.string(forKey: "branchRegion").flatMap(Region.init(rawValue:))
+
+    /// The region chips only filter the Nearby list.
+    private var regionFilter: Region? { model.branchTab == .nearby ? region : nil }
+
+    private var shown: [Branch] {
+        model.branchList.filter { branch in
+            (regionFilter == nil || branch.region == regionFilter) && branch.matches(query)
+        }
+    }
+
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
+        let shown = shown
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 14) {
                 Picker("Branches", selection: model.binding(\.branchTab)) {
                     Text("Nearby").tag(BranchTab.nearby)
                     Text("Favourites (\(model.favourites.count))").tag(BranchTab.favourites)
@@ -14,14 +29,26 @@ struct BranchPickerView: View {
                 }
                 .pickerStyle(.segmented)
 
+                if model.branchTab == .nearby {
+                    regionChips
+                }
+
+                if let summary = summary(count: shown.count) {
+                    Label(summary, systemImage: isSearching ? "magnifyingglass" : "location.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.mute)
+                }
+
                 VStack(spacing: 12) {
-                    if model.branchList.isEmpty {
-                        Text("Tap ♥ on a branch to save it here.")
+                    if shown.isEmpty {
+                        Text(emptyMessage)
                             .font(.subheadline)
                             .foregroundStyle(Theme.mute)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                             .padding(.vertical, 30)
                     }
-                    ForEach(model.branchList) { branch in
+                    ForEach(shown) { branch in
                         BranchRow(branch: branch) {
                             model.branchID = branch.id
                             dismiss()
@@ -33,9 +60,47 @@ struct BranchPickerView: View {
             }
             .padding(Theme.gutter)
         }
+        .scrollDismissesKeyboard(.immediately)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Branch, district or street · 地區")
         .screenBackground()
         .navigationTitle("Choose branch")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var regionChips: some View {
+        HStack(spacing: 8) {
+            Chip(title: "All", isOn: region == nil) { region = nil }
+            ForEach(Region.allCases) { option in
+                let count = SampleData.branches.filter { $0.region == option }.count
+                Chip(title: "\(option.shortTitle) \(count)", isOn: region == option) {
+                    region = region == option ? nil : option
+                }
+                .accessibilityLabel("\(option.title), \(count) branches")
+            }
+        }
+    }
+
+    private func summary(count: Int) -> String? {
+        if isSearching {
+            return count == 0 ? nil : count == 1 ? "1 branch found" : "\(count) branches found"
+        }
+        switch model.branchTab {
+        case .nearby: return "\(count) branches · nearest first from \(SampleData.demoLocationName) (demo location)"
+        case .recent: return count == 0 ? nil : "From your order history, most recent first"
+        case .favourites: return nil
+        }
+    }
+
+    private var emptyMessage: String {
+        if isSearching {
+            return "No branch matches “\(query)”.\nTry a district such as Mong Kok or 旺角, or a street name."
+        }
+        switch model.branchTab {
+        case .favourites: return "Tap ♥ on a branch to save it here."
+        case .recent: return "Branches you order from will show up here."
+        case .nearby: return "No branches in this area."
+        }
     }
 }
 
@@ -55,8 +120,9 @@ struct BranchRow: View {
                         Text(branch.area).font(.caption).foregroundStyle(Theme.mute)
                     }
                     Text(branch.address).font(.caption).foregroundStyle(Theme.mute)
+                    Text(branch.addressZH).font(.caption2).foregroundStyle(Theme.mute)
                     HStack(spacing: 6) {
-                        Pill(text: "\(branch.km.formatted(.number.precision(.fractionLength(0...2)))) km")
+                        Pill(text: branch.distanceText, systemImage: "location")
                         Pill(text: "~\(branch.waitMinutes) min · \(branch.isBusy ? "Busy" : "Normal")",
                              systemImage: "clock", tone: branch.isBusy ? .warn : .ok)
                     }
@@ -66,6 +132,7 @@ struct BranchRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint(isSelected ? "Selected branch" : "Order from this branch")
 
             Button { model.toggleFavourite(branch.id) } label: {
                 Image(systemName: isFavourite ? "heart.fill" : "heart")

@@ -91,7 +91,14 @@ struct CheckoutView: View {
 
     private var couponCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(model.coupons.filter { !$0.isUsed }) { coupon in
+            if model.walletCoupons.isEmpty {
+                Text(model.isSignedIn ? "No coupons in your wallet right now." : "Sign in to use member coupons.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mute)
+                    .padding(.vertical, 6)
+                Divider()
+            }
+            ForEach(model.walletCoupons) { coupon in
                 CouponOption(coupon: coupon)
                 Divider()
             }
@@ -217,7 +224,7 @@ private struct CouponOption: View {
     let coupon: Coupon
 
     var body: some View {
-        let eligible = model.subtotal >= coupon.minimumSpend
+        let eligible = model.isEligible(coupon)
         let isOn = model.appliedCouponID == coupon.id
         Button { model.toggleCoupon(coupon.id) } label: {
             HStack(spacing: 10) {
@@ -226,7 +233,7 @@ private struct CouponOption: View {
                     .foregroundStyle(isOn ? Theme.brown : Theme.idle)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(coupon.title).font(.subheadline.weight(.bold))
-                    Text(eligible ? coupon.detail : "Spend \(Money.format(coupon.minimumSpend)) to use")
+                    Text(eligible ? coupon.detail : model.requirement(for: coupon))
                         .font(.caption)
                         .foregroundStyle(Theme.mute)
                 }
