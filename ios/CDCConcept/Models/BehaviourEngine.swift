@@ -551,8 +551,9 @@ enum BehaviourEngine {
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
-    /// Weeks in a row with at least one visit. This week doesn't break a streak before it's over.
-    private static func streakWeeks(visits: [Order], now: Date, calendar: Calendar) -> Int {
+    /// Weeks in a row with at least one visit. This week doesn't break a streak before it's over,
+    /// and one missed week is forgiven, so a streak never turns into pressure. The missed week doesn't count.
+    static func streakWeeks(visits: [Order], now: Date, calendar: Calendar) -> Int {
         guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return 0 }
         var weeksAgo: Set<Int> = []
         for visit in visits {
@@ -561,9 +562,16 @@ enum BehaviourEngine {
             weeksAgo.insert(Int((Double(dayCount) / 7).rounded()))
         }
         var streak = 0
+        var forgiven = false
         var week = weeksAgo.contains(0) ? 0 : 1
-        while weeksAgo.contains(week) {
-            streak += 1
+        while true {
+            if weeksAgo.contains(week) {
+                streak += 1
+            } else if !forgiven, streak > 0, weeksAgo.contains(week + 1) {
+                forgiven = true  // one missed week keeps the streak alive
+            } else {
+                break
+            }
             week += 1
         }
         return streak

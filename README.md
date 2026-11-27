@@ -2,9 +2,15 @@
 
 A redesigned Café de Coral ordering app, built by Team 26210 for the "Gateway to Tomorrow" case competition. It fixes 16 problems that customers raise in App Store and Google Play reviews, and it builds in the team's three AI solutions for winning back Gen Z. Solution 1 runs as a working behaviour engine: the app records each member's orders and decides what to show them from that history.
 
-The repo has two versions of the concept: a native iPhone app (SwiftUI) and a simpler clickable web version. The behaviour engine is in the iPhone app only.
+Version 2 follows the team's [Starbucks-style redesign plan](#app-20-the-starbucks-style-plan): Starbucks' layout patterns and design discipline in Café de Coral's own colours, plus functions Starbucks doesn't have yet, such as capacity-aware pickup slots, group lunch, ordering for tomorrow and chat ordering.
 
-> **Student concept.** Not affiliated with or endorsed by Café de Coral Holdings Limited. Menu items and prices come from the current app (November 2026). The 30 branch addresses are real (see [Branches](#branches)). The sample customers, their orders, stock levels and wait times are made up, and the app makes no network calls.
+The repo has two versions of the concept: a native iPhone app (SwiftUI) and a simpler clickable web version. The behaviour engine and the plan's new functions are in the iPhone app only.
+
+**Try it on your phone:** [jeff0309-cyber.github.io/cdc-app-concept](https://jeff0309-cyber.github.io/cdc-app-concept/), or scan the code below. It opens the web version, so it works on any phone with nothing to install.
+
+<img src="presentation/app-qr.png" width="160" alt="QR code for the web version">
+
+> **Student concept.** Not affiliated with or endorsed by Café de Coral Holdings Limited. Menu items and prices come from the current app (November 2026). The 30 branch addresses are real (see [Branches](#branches)). The sample customers, their orders, stock levels, wait times, kitchen capacity and nutrition values are made up, and the app makes no network calls.
 
 | Home | Menu | Checkout | Payment hang |
 |---|---|---|---|
@@ -14,13 +20,23 @@ The repo has two versions of the concept: a native iPhone app (SwiftUI) and a si
 |---|---|---|---|
 | <img src="docs/screenshots/5-order.jpg" width="200" alt="Order ticket with QR code"> | <img src="docs/screenshots/6-drops.jpg" width="200" alt="Newstalgia drop"> | <img src="docs/screenshots/7-fix-map.jpg" width="200" alt="Review to fix map"> | <img src="docs/screenshots/8-engine.jpg" width="200" alt="Behaviour engine screen"> |
 
-Red tags mark a fix for a review complaint. Green tags mark one of the three AI solutions. You can turn the tags off in the app.
+| Dish page | Group lunch | Chat ordering | Kitchen screen |
+|---|---|---|---|
+| <img src="docs/screenshots/10-dish.jpg" width="200" alt="Dish page with the customiser"> | <img src="docs/screenshots/11-group.jpg" width="200" alt="Group lunch with who has paid"> | <img src="docs/screenshots/12-chat.jpg" width="200" alt="Chat ordering suggesting real dishes"> | <img src="docs/screenshots/13-kitchen.jpg" width="200" alt="Kitchen screen with capacity and one queue"> |
+
+| Problem with my order | Table QR | Dark mode | Branches |
+|---|---|---|---|
+| <img src="docs/screenshots/14-problem.jpg" width="200" alt="Problem with my order sheet"> | <img src="docs/screenshots/15-table.jpg" width="200" alt="Scan the table's QR code"> | <img src="docs/screenshots/16-dark-home.jpg" width="200" alt="Home in dark mode"> | <img src="docs/screenshots/9-branches.jpg" width="200" alt="Branch picker"> |
+
+Small red dots mark a fix for a review complaint (r1 to r16). Green dots mark one of the three AI solutions (S1 to S3). Tap a dot for its one-line explanation. Turn them off with **Show fixes** in the Pitch menu.
 
 ## What's in this repo
 
 | Folder | What it is |
 |---|---|
 | `ios/` | The iPhone app in SwiftUI (iOS 17 or later), with unit tests. Open `ios/CDCConcept.xcodeproj` in Xcode. |
+| `design/` | `tokens.json`: every colour, spacing, corner and timing value, in one place. |
+| `tools/` | `make_tokens.py`, which turns the tokens into the iOS colours and the web version's CSS. |
 | `docs/` | The web version (`docs/index.html`) and the screenshots in this README. |
 
 ## Run the iPhone app
@@ -98,12 +114,65 @@ The Chinese addresses are copied exactly from the 165-branch list in [Weekend We
 |---|---|---|
 | <img src="docs/screenshots/9-branches.jpg" width="200" alt="Branch list, nearest first, with region chips"> | <img src="docs/screenshots/9-branches-search.jpg" width="200" alt="Searching 旺角 finds the Mong Kok branch"> | <img src="docs/screenshots/9-branches-recent.jpg" width="200" alt="Recent branches from Sam's orders"> |
 
+## App 2.0: the Starbucks-style plan
+
+The plan's goal is an app that beats the Starbucks app where customers feel it most: it keeps working at the lunch rush, food is ready when promised, and every customer is treated well, member or not.
+
+### Design system
+
+Starbucks looks polished because every screen follows the same few rules. The app now does the same, in Café de Coral's own brand. It copies none of Starbucks' greens, gold or typefaces.
+
+- **One source for every value.** `design/tokens.json` holds the colours, spacing, corners and timings. Run `python3 tools/make_tokens.py` after editing it: it writes the iOS colour sets (each with a light and a dark value), `Design/Tokens.swift` and the web version's CSS variables. It refuses to write anything if a text colour pair falls below 4.5:1 contrast.
+- **Colours with one job each.** Café de Coral brown for headings, Café de Coral yellow only on things you can tap, a deep brown for dark bands, and coral (from *Coral*) only for Club 100. Order-type, stock and status colours are kept apart from the brand colours.
+- **One card, one header, one button.** White cards with 12 pt corners and two soft shadows; system type in a few text styles, so Easy Mode still works; full-pill buttons at least 44 pt tall that shrink to 95% when pressed, unless Reduce Motion is on; space instead of divider lines.
+- **Dark mode** follows the phone's setting. Every colour has a dark value.
+- **Tests keep it that way.** `DesignSystemTests` fails if any screen uses a raw colour instead of a token, or if any text pair drops below 4.5:1 in light or dark mode.
+- **Calmer demo markers.** The red and green text tags are now small numbered dots (r5, S1). The pitch tools sit in one small **Pitch** pill on Home, so Home looks like a real app until a judge asks.
+
+`Design/Components/ComponentPreviews.swift` shows every component in light mode, dark mode and Easy Mode in Xcode's canvas.
+
+### Screens
+
+- **Home** leads with rewards and the fastest path to an order, in at most five blocks: your live order (when there is one), the Club 100 card, the store bar, the behaviour engine's card, and one row of drops and offers. "You said, we fixed" is one slim card at the bottom. A round order button floats above the tab bar on Home, Drops and Orders.
+- **Order** has Menu, New, Previous and Favourites, a two-column grid of dish cards, diet filters, and "Picked for you" as the featured row.
+- **Dish page:** a big photo area, the set's drink and sweetness as chips, sample nutrition and allergens, and a sticky "Add" pill with the live price.
+- **Checkout** is one scroll in a fixed order: order type, items, greener choices, pickup slot, coupon, payment, total, Pay.
+- **Payment hang** is a calm bottom sheet with three pills. **Order ticket**: the number and QR code first, progress in the action colour, no offers.
+- **Me** is a Club 100 panel and grouped lists, with the pitch demo last in neutral grey. The engine screen and fix map are grey too, so judges can tell demo tools from the product.
+
+### New functions
+
+| Function | How it works | Show it |
+|---|---|---|
+| Capacity-aware ordering | Each branch has 24 dishes per 5-minute slot. A full slot can't be booked: checkout offers a later slot or the same time at the nearest branch with room. "As soon as possible" skips nearly-full slots, and engine offers pause in them, so offers move people to quieter times. | `-demoScreen capacity` |
+| Order for tomorrow | Pick a slot tomorrow in checkout. The ticket says when it'll be ready. | `-demoScreen tomorrow` |
+| Group lunch | Share one link. Colleagues each pick a dish and pay their own way, or a company account pays with one receipt. The organiser sees who has paid. One ticket, one pickup slot. | `-demoScreen group` |
+| Chat ordering | "Something spicy under $65" becomes real, in-stock dishes added to the same cart. Prices come from the menu, and you confirm the normal checkout. Simple keyword rules stand in for the AI model. | `-demoScreen chat` |
+| Dine-in at the table | Scan the table's QR code, order and pay from your seat, then collect when your number is called. The simulator has no camera, so the demo scans a sample code. | `-demoScreen table` |
+| Problem with my order | Remake or refund in two taps, sent to the branch. | `-demoScreen problem` |
+| Diet filters and nutrition | Spicy, vegetarian, no pork, no beef, no seafood and under 600 kcal. The menu has no vegetarian mains yet, and the app says so. | `-demoScreen diet` |
+| Greener choices | No cutlery (+5 pts) and your own container (+10 pts) on takeaway orders. | Checkout |
+| Lunch-rush outage | A pitch switch takes Club 100 and messages down. Ordering keeps working, points wait and then arrive, and every order carries a unique key so a retry is never charged twice. | `-demoScreen outage` |
+| Kitchen screen | One queue for app, counter and delivery orders, sorted by promised time, next to each slot's capacity. | `-demoScreen kitchen` |
+| "Order my usual" in Siri and Shortcuts | An App Intent opens the app with your usual ready to pay. It asks dine-in or takeaway first. | Shortcuts app |
+
+Two guardrails from the plan are built in: a streak survives one missed week, and the drop countdown counts to a real time.
+
+### Not built yet
+
+These parts of the plan need more than a prototype: real accounts, a server, signing certificates or user research.
+
+- The **full Traditional Chinese interface**. The plan puts it first with dine-in. Translating every screen now, before the wording settles, would mean translating twice. The Language row in Me says it's next.
+- **Lock-screen order status** (a Live Activity), the **home-screen widget**, the **Club 100 card in Apple Wallet**, and an **App Clip** for table ordering. Each needs its own Xcode target or Apple certificates.
+- **In-app delivery** with partners, **cooking timed to your arrival**, **one Club 100 across the group's brands**, **company accounts** beyond the group-lunch switch, **feature flags and holdout tests**, and the **production system** (order service, queues, staged releases).
+- **UI tests run by GitHub Actions** for each `-demoScreen`, and the **two rounds of tests with five customers**.
+- **The web version** has the new colours from `tokens.json`, but not yet the new layout, the new functions or the behaviour engine.
+
 ## Presenting it
 
-- **Pitch strip on Home:** switch between the five customers and **move on 2 weeks** without leaving Home. Judges can watch the same app treat each customer differently, and watch Ivy's ladder advance from a new dish to a free drink to $8 off.
-- **Behaviour engine screen** (Me → Pitch demo, or the pitch strip menu): what the app recorded about the customer, where they sit in the segment grid and why, how close they are to drifting, and what the engine does and holds back.
-- **Review → fix map** (the checklist button on Home): the five customers, every review complaint and every AI feature, each with a "Show me" button.
-- **Simulate a payment hang** makes the next payment get stuck, to show that the order and the coupon are no longer lost.
+- **Pitch menu** (the small "Pitch" pill on Home): switch between the five customers, **move on 2 weeks**, show or hide the dots, open the fix map, the behaviour engine or the kitchen screen, make the next payment hang, start the lunch-rush outage, scan a table QR, or reset the demo. Judges can watch the same app treat each customer differently, and watch Ivy's ladder advance from a new dish to a free drink to $8 off.
+- **Behaviour engine screen** (Pitch menu, or Me → Pitch demo): what the app recorded about the customer, where they sit in the segment grid and why, how close they are to drifting, and what the engine does and holds back.
+- **Review → fix map** (Pitch menu): the five customers, every review complaint, every AI feature and every new App 2.0 function, each with a "Show me" button.
 - **Reset demo data** puts every customer back to their starting history. Orders you place while rehearsing are otherwise kept between launches.
 
 You can also set things up when the app launches. In Xcode, go to **Product → Scheme → Edit Scheme → Run → Arguments**. A few arguments are already there; tick the ones you want.
@@ -124,12 +193,14 @@ You can also set things up when the app launches. In Xcode, go to **Product → 
 | `-demoScreen branches` (or `recent`) | Opens the branch picker on Nearby (or Recent) |
 | `-branchSearch 旺角` | Opens the branch picker with that search typed in |
 | `-branchRegion kowloon` (or `island`, `newTerritories`) | Opens the branch picker filtered to that region |
-| `-fixTags NO` | Hides the red and green tags and the pitch strip |
+| `-demoScreen capacity`, `tomorrow`, `group`, `chat`, `dish`, `diet`, `table`, `problem`, `kitchen`, `outage` | Opens each App 2.0 function |
+| `-chatAsk "Something spicy under $65"` | Opens chat ordering with that question already asked |
+| `-fixTags NO` | Hides the red and green dots |
 | `-easyMode YES` | Starts in Easy Mode (larger text) |
 
 ## Open the web version
 
-Open `docs/index.html` in any browser. It works offline and needs no setup. It covers the review fixes, the overall design and the full branch list with search, but not the behaviour engine.
+Open `docs/index.html` in any browser. It works offline and needs no setup. It covers the review fixes and the full branch list with search, and it takes its colours from `design/tokens.json`. It doesn't have the new layout, the App 2.0 functions or the behaviour engine yet.
 
 To give it a public link, turn on GitHub Pages: **Settings → Pages → Deploy from a branch**, then choose `main` and the `/docs` folder. Anyone with the link can then see the page.
 
@@ -148,7 +219,7 @@ To give it a public link, turn on GitHub Pages: **Settings → Pages → Deploy 
 | r9 | Google Pay removed; the Visa option doesn't work | Google Pay is back, and all 7 payment methods work, including a saved card. |
 | r10 | The app often can't read Octopus | Octopus pays inside the Octopus app, so no card tap is needed. |
 | r11 | Points and coupons wiped after an update | The wallet is stored on the account with a full points history. |
-| r12 | Unstable for half an hour at lunch | Pickup slots spread the 12:30 rush, and quieter times are labelled. |
+| r12 | Unstable for half an hour at lunch | Each 5-minute slot has a kitchen limit. A full slot can't be booked: checkout offers a later slot or a quieter branch nearby. |
 | r13 | Registration asks for too much personal information | Sign in with a phone number and a one-time code. Everything else is optional. |
 | r14 | The store didn't know my order, even with the pickup number | Each order has a QR code that staff scan at the counter. |
 | r15 | A pop-up after payment had no cancel button | Every pop-up has a close button, and nothing covers the order screen. |
@@ -158,29 +229,34 @@ To give it a public link, turn on GitHub Pages: **Settings → Pages → Deploy 
 
 | Solution | Where to find it |
 |---|---|
-| **S1 AI personal marketing** | The behaviour engine above: segments from each member's own orders, a different Home for each segment, the win-back ladder, "Why am I seeing this?", and Privacy switches that turn it off. See it on Home with the pitch strip, in the Inbox, in the wallet, and on the engine screen. |
+| **S1 AI personal marketing** | The behaviour engine above: segments from each member's own orders, a different Home for each segment, the win-back ladder, "Why am I seeing this?", and Privacy switches that turn it off. See it on Home with the Pitch menu, in the Inbox, in the wallet, and on the engine screen. |
 | **S2 Social listening and feedback** | Orders → a finished order → Rate this meal, which goes to the store manager. Home → "You said, we fixed". |
 | **S3 Brand reinvention** | Drops: the Newstalgia 1968 Baked Pork Chop Rice drop with a countdown, a reserve button and a story card to share, festival drops, and a retro stamp card with double stamps on weekends. Occasional Explorers see the drop first. |
 
 ## How it's built
 
 - SwiftUI for iOS 17 and later, with no third-party packages and no network calls.
+- `design/tokens.json` is the one source for colours, spacing, corners and motion. Xcode turns each colour set into a Swift name such as `Color.brandPrimary`, and `Theme.swift` is the only file allowed a raw colour.
 - `BehaviourEngine.swift` holds the Solution 1 rules as plain functions: it reads a list of orders and returns a profile (segment, usual order, drift) and a plan (what Home leads with, which offers to give, and the reasons). All the thresholds are in `BehaviourRules`, in one place.
 - `AppModel` holds the app's state and actions. Orders, the chosen customer and each member's privacy settings are saved as a JSON file on the phone, so they survive relaunches.
 - The sample customers' histories are generated back from today, so their stories hold whatever day you open the app.
 - Order QR codes are generated with Core Image, so they really scan.
 - Easy Mode raises the Dynamic Type size across the app.
-- 25 unit tests use Swift Testing. They cover the payment and coupon fixes, each customer's segment and Home, the win-back ladder, the privacy switches, the weekly message limit, orders being kept between launches, and the branch list, search and Recent.
+- 43 unit tests use Swift Testing. They cover the payment and coupon fixes, each customer's segment and Home, the win-back ladder, the privacy switches, the weekly message limit, orders being kept between launches, and the branch list, search and Recent. They also cover the design system (every token, 4.5:1 contrast in both modes, no raw colours) and each App 2.0 function: capacity and alternatives, offers pausing in full slots, tomorrow orders, tables, greener points, problem reports, the outage, group lunch, the customiser's prices, diet filters, chat ordering, and the forgiving streak.
 
 ```
 ios/
   CDCConcept/
     App/          app entry, tabs and navigation, AppModel (state, actions, saving)
     Models/       data types, BehaviourEngine (Solution 1) and the sample data
-    Design/       colours, shared components, fix tags, QR code, flow layout
-    Screens/      Home, Order, Orders, Drops, Me, and the pitch demo screens
+    Design/       Theme, generated Tokens, Components/ (buttons, labels, cards, ordering, previews), pitch dots, QR code
+    Screens/      Home, Order (menu, dish, checkout, group lunch, chat, table), Orders, Drops, Me, and the pitch screens
   CDCConceptTests/
-    AppModelTests.swift
+    AppModelTests.swift, PlanFeatureTests.swift, DesignSystemTests.swift
+design/
+  tokens.json     colours, spacing, corners and motion
+tools/
+  make_tokens.py  writes the iOS colour sets, Tokens.swift and the web CSS from tokens.json
 docs/
   index.html      the web version
   screenshots/

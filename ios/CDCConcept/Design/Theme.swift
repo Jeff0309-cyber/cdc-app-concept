@@ -1,38 +1,47 @@
 import SwiftUI
 
-/// Design tokens. The yellow and brown follow the current app, so the concept feels familiar.
+/// The design system's rules in one place.
+///
+/// Colours come from `design/tokens.json` through the Asset Catalog, so every screen uses role
+/// names such as `.brandPrimary`, `.canvas` or `.rewards`, each with a light and a dark value.
+/// This is the only file allowed to use a raw colour; `DesignSystemTests` fails if another file does.
 enum Theme {
-    static let yellow = Color(hex: 0xF7B500)
-    static let yellowSoft = Color(hex: 0xFFD34D)
-    static let brown = Color(hex: 0x4A2511)
-    static let brownSoft = Color(hex: 0x7A3E12)
-    static let cream = Color(hex: 0xFFF8E7)
-    static let paper = Color(hex: 0xF4E3C1)
-    static let ink = Color(hex: 0x1F1A17)
-    static let mute = Color(hex: 0x7A6F66)
-    static let line = Color(hex: 0xEFE6D6)
-    static let idle = Color(hex: 0xD8CFC2)
-    static let green = Color(hex: 0x1E8E5A)
-    static let greenSoft = Color(hex: 0xE3F3EA)
-    static let red = Color(hex: 0xC8372D)
-    static let orange = Color(hex: 0xE8731A)
-    static let warn = Color(hex: 0xB2510C)
-    static let warnSoft = Color(hex: 0xFDECD9)
+    // MARK: Type
+    // iOS text styles, so Easy Mode and Dynamic Type keep working. Weight and colour, not size
+    // alone, separate heading levels.
 
-    static let radius: CGFloat = 18
-    static let gutter: CGFloat = 16
-
+    /// Section and screen headings: Title 2 semibold.
     static func title(_ style: Font.TextStyle = .title2) -> Font {
-        .system(style, design: .rounded, weight: .heavy)
+        .system(style, weight: .semibold)
     }
 
+    /// Card titles: Headline semibold.
     static func heading(_ style: Font.TextStyle = .headline) -> Font {
-        .system(style, design: .rounded, weight: .bold)
+        .system(style, weight: .semibold)
+    }
+
+    /// Newstalgia drops only: the one place for a retro serif.
+    static func retro(_ style: Font.TextStyle = .title) -> Font {
+        .system(style, design: .serif, weight: .bold)
+    }
+
+    /// Slightly tight letter spacing for headings.
+    static let tightTracking: CGFloat = -0.3
+
+    // MARK: Depth
+
+    /// Cards use two soft shadows instead of one heavy one.
+    static let shadowNear = Color.black.opacity(0.10)
+    static let shadowFar = Color.black.opacity(0.06)
+
+    /// A dish's tile colour, standing in for a food photo until real photography is shot.
+    static func dishColor(_ hex: UInt32) -> Color {
+        Color(hex: hex)
     }
 }
 
 extension Color {
-    init(hex: UInt32) {
+    fileprivate init(hex: UInt32) {
         self.init(.sRGB,
                   red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,

@@ -10,7 +10,7 @@ struct EngineView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("How Solution 1 decides what each member sees. Every number here comes from the orders recorded on this phone.")
                         .font(.subheadline)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                     customerPicker
                     SectionLabel("Simulated date")
                     clock
@@ -22,9 +22,9 @@ struct EngineView: View {
                         .padding(.top, 6)
                     Text("These are simple rules running on the phone. In production they'd be replaced by trained churn and uplift models, using Club 100's order history and a holdout group.")
                         .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                 }
-                .padding(Theme.gutter)
+                .padding(Space.m)
             }
             .task {
                 // `-engineSection segment` (or recorded, drift, decision, orders) opens the screen at that section.
@@ -55,9 +55,9 @@ struct EngineView: View {
             }
             Text(model.customer.story)
                 .font(.caption)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
         }
-        .card()
+        .pitchCard()
     }
 
     // MARK: - Time
@@ -72,9 +72,9 @@ struct EngineView: View {
             }
             Text("Move time on to see what happens when nobody visits. Nothing is ordered in between.")
                 .font(.caption)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
             HStack(spacing: 10) {
-                Button("Move on 2 weeks") { model.skipTwoWeeks() }
+                Button("+2 weeks") { model.skipTwoWeeks() }
                     .buttonStyle(PrimaryButtonStyle())
                 if model.dayOffset > 0 {
                     Button("Back to today") { model.backToToday() }
@@ -82,7 +82,7 @@ struct EngineView: View {
                 }
             }
         }
-        .card()
+        .pitchCard()
     }
 
     // MARK: - The decision, step by step
@@ -115,7 +115,7 @@ struct EngineView: View {
     private func notice(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .card()
+            .pitchCard()
     }
 
     private func recorded(_ profile: BehaviourProfile, gap: Double) -> some View {
@@ -145,12 +145,12 @@ struct EngineView: View {
             Divider()
             fact("Visits without a coupon", "\(profile.couponFreeCount) of last \(recent)")
         }
-        .card(padding: 12)
+        .pitchCard(padding: 12)
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(Theme.mute)
+            Text(label).foregroundStyle(Color.textSecondary)
             Spacer(minLength: 12)
             Text(value).fontWeight(.semibold).multilineTextAlignment(.trailing)
         }
@@ -186,15 +186,15 @@ struct EngineView: View {
                   "\(usualName) in \(profile.usualItemCount) of the last \(profile.recentCount) visits (\(percent)%). Same order means 60% or more.")
             Text("Playbook: \(segment.playbook)")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.brownSoft)
+                .foregroundStyle(Color.brandPrimary)
         }
-        .card()
+        .pitchCard()
     }
 
     private func gridHeader(_ text: String) -> some View {
         Text(text)
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(Theme.mute)
+            .foregroundStyle(Color.textSecondary)
             .multilineTextAlignment(.center)
     }
 
@@ -205,18 +205,18 @@ struct EngineView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(6)
-            .foregroundStyle(isCurrent ? .white : Theme.ink)
-            .background(isCurrent ? Theme.brown : Theme.cream, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .foregroundStyle(isCurrent ? Color.onDeep : Color.textPrimary)
+            .background(isCurrent ? Color.brandDeep : Color.surface, in: RoundedRectangle(cornerRadius: Radius.input, style: .continuous))
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
     private func check(_ passed: Bool, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(passed ? Theme.green : Theme.mute)
+                .foregroundStyle(passed ? Color.success : Color.textSecondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(title) \(passed ? "Yes" : "No")").font(.subheadline.weight(.bold))
-                Text(detail).font(.caption).foregroundStyle(Theme.mute)
+                Text(detail).font(.caption).foregroundStyle(Color.textSecondary)
             }
         }
     }
@@ -229,10 +229,10 @@ struct EngineView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(profile.drift == nil ? "Not drifting" : "Drifting")
                 .font(Theme.heading(.title3))
-                .foregroundStyle(profile.drift == nil ? Theme.green : Theme.warn)
+                .foregroundStyle(profile.drift == nil ? Color.success : Color.warning)
             Text("Last visit \(Phrase.ago(since)). \(model.customer.name) usually visits \(Phrase.gap(gap)), so \(Phrase.days(threshold)) without a visit counts as drifting: twice the usual gap, and never less than 14.")
                 .font(.footnote)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
             ladderRow(1, current: step, title: "Something new", detail: "A new dish that fits their taste. No discount.",
                       from: threshold + 1)
             ladderRow(2, current: step, title: "A small gift", detail: "A free drink upgrade, about $3.",
@@ -242,10 +242,10 @@ struct EngineView: View {
             if let next = profile.drift?.daysToNextStep {
                 Text("Next step in \(Phrase.days(next)) if there's still no visit.")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.warn)
+                    .foregroundStyle(Color.warning)
             }
         }
-        .card()
+        .pitchCard()
     }
 
     private func ladderRow(_ number: Int, current: Int, title: String, detail: String, from day: Int) -> some View {
@@ -254,14 +254,14 @@ struct EngineView: View {
         return HStack(alignment: .top, spacing: 10) {
             Text("\(number)")
                 .font(.subheadline.weight(.heavy))
-                .foregroundStyle(isNow || isPast ? .white : Theme.mute)
+                .foregroundStyle(isNow ? Color.onDeep : isPast ? Color.surface : Color.textSecondary)
                 .frame(width: 28, height: 28)
-                .background(isNow ? Theme.warn : (isPast ? Theme.idle : Theme.cream), in: Circle())
+                .background(isNow ? Color.brandDeep : (isPast ? Color.textSecondary : Color.surface), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline.weight(.bold))
                 Text("\(detail) From day \(day) without a visit.")
                     .font(.caption)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
             }
             Spacer(minLength: 0)
             if isNow {
@@ -275,27 +275,27 @@ struct EngineView: View {
             Label {
                 Text(plan.action)
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
             }
             Label {
                 Text(plan.withheld)
             } icon: {
-                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.warn)
+                Image(systemName: "hand.raised.fill").foregroundStyle(Color.warning)
             }
             if !plan.offers.isEmpty {
                 Text("In the wallet: " + plan.offers.map(\.title).joined(separator: ", "))
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.brownSoft)
+                    .foregroundStyle(Color.brandPrimary)
             }
             Text("Told to \(model.customer.name) under “Why am I seeing this?”: “\(plan.why)”")
                 .font(.footnote)
                 .italic()
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
             Button("See \(model.customer.name)'s Home") { model.open(.home) }
                 .buttonStyle(SmallButtonStyle())
         }
         .font(.subheadline)
-        .card()
+        .pitchCard()
         .solutionTag(plan.pitchTag)
     }
 
@@ -312,14 +312,14 @@ struct EngineView: View {
                         Spacer()
                         Text("\(model.branch(order.branchID).zh) · \(order.mode.title)")
                             .font(.caption)
-                            .foregroundStyle(Theme.mute)
+                            .foregroundStyle(Color.textSecondary)
                     }
                     Text(order.lines.map { "\($0.quantity) × \(model.item($0.itemID).name)" }.joined(separator: ", "))
                         .font(.footnote)
                     if let coupon = order.couponTitle {
                         Label(coupon, systemImage: "ticket")
                             .font(.caption)
-                            .foregroundStyle(Theme.brownSoft)
+                            .foregroundStyle(Color.brandPrimary)
                     }
                 }
                 .padding(.vertical, 8)
@@ -329,10 +329,10 @@ struct EngineView: View {
                  ? "No orders recorded yet."
                  : "Showing \(min(10, orders.count)) of \(orders.count). Each records the time, day, branch, items and any coupon used, and is kept on the phone between launches.")
                 .font(.caption)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
                 .padding(.top, 8)
         }
-        .card(padding: 12)
+        .pitchCard(padding: 12)
     }
 }
 

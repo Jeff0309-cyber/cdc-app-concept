@@ -8,8 +8,21 @@ struct InboxView: View {
         let inbox = model.inbox
         let cap = model.settings.weeklyMessageCap
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if !model.isSignedIn {
+            VStack(alignment: .leading, spacing: Space.m) {
+                if model.simulateOutage && model.isSignedIn {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Label("Messages are queued", systemImage: "clock.arrow.circlepath")
+                            .font(Theme.heading())
+                            .foregroundStyle(Color.warning)
+                        Text("The message service is down for a moment. Nothing is lost: messages arrive once it's back, and ordering still works.")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.textPrimary)
+                        PlaceholderBlock(height: 14)
+                        PlaceholderBlock(height: 14, width: 180)
+                    }
+                    .padding(Space.m)
+                    .background(Color.warningSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                } else if !model.isSignedIn {
                     notice(title: "Sign in to get member messages",
                            detail: "Guests don't get messages, and guest orders are never used to personalise anything.",
                            button: "Sign in") { model.push(.signIn) }
@@ -19,8 +32,13 @@ struct InboxView: View {
                            button: "Change in Privacy") { model.push(.privacy) }
                         .solutionTag("S1 · Switched off means off")
                 } else {
-                    SectionLabel("This week")
-                    VStack(spacing: 12) {
+                    SectionHeader("This week")
+                    VStack(spacing: Space.m) {
+                        if inbox.thisWeek.isEmpty {
+                            Text("Nothing this week. Messages only come when something fits how you order.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.textSecondary)
+                        }
                         ForEach(inbox.thisWeek) { item in
                             InboxMessageCard(item: item)
                         }
@@ -32,14 +50,14 @@ struct InboxView: View {
                              ? "\(inbox.heldBack) more held back by your limit of \(cap) a week."
                              : "At most \(cap) message\(cap == 1 ? "" : "s") a week.")
                         Button("Change") { model.push(.privacy) }
-                            .fontWeight(.bold)
-                            .foregroundStyle(Theme.brownSoft)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.brandPrimary)
                     }
-                    .font(.caption)
-                    .foregroundStyle(Theme.green)
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
                     if !inbox.earlier.isEmpty {
-                        SectionLabel("Earlier steps")
-                        VStack(spacing: 12) {
+                        SectionHeader("Earlier steps")
+                        VStack(spacing: Space.m) {
                             ForEach(inbox.earlier) { item in
                                 InboxMessageCard(item: item)
                             }
@@ -48,7 +66,7 @@ struct InboxView: View {
                     }
                 }
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .screenBackground()
         .navigationTitle("Inbox")
@@ -58,11 +76,11 @@ struct InboxView: View {
     private func notice(title: String, detail: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(Theme.heading(.title3))
-            Text(detail).font(.subheadline).foregroundStyle(Theme.mute)
+            Text(detail).font(.subheadline).foregroundStyle(Color.textSecondary)
             Button(button, action: action)
                 .buttonStyle(SmallButtonStyle())
         }
-        .card()
+        .brandCard()
     }
 }
 
@@ -74,12 +92,12 @@ struct InboxMessageCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Eyebrow(item.eyebrow)
-            Text(item.title).font(.headline)
-            Text(item.body).font(.subheadline).foregroundStyle(Theme.mute)
+            Text(item.title).font(Theme.heading())
+            Text(item.body).font(.subheadline).foregroundStyle(Color.textSecondary)
             if let note = item.sentNote {
                 Label(note, systemImage: "clock.arrow.circlepath")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.warn)
+                    .foregroundStyle(Color.warning)
             }
             if let title = item.actionTitle, let action = item.action {
                 Button(title) { perform(action) }
@@ -88,15 +106,15 @@ struct InboxMessageCard: View {
             DisclosureGroup("Why am I seeing this?", isExpanded: $showWhy) {
                 Text(item.why)
                     .font(.footnote)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)
             }
             .font(.footnote.weight(.semibold))
-            .tint(Theme.brownSoft)
+            .tint(Color.brandPrimary)
             .padding(.top, 4)
         }
-        .card()
+        .brandCard()
         .opacity(item.sentNote == nil ? 1 : 0.8)
     }
 

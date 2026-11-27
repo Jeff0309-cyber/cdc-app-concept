@@ -2,14 +2,19 @@ import SwiftUI
 
 @main
 struct CDCConceptApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+
+    init() {
+        let model = AppModel()
+        AppModel.current = model  // so "Order my usual" in Siri and Shortcuts reaches the running app
+        _model = State(initialValue: model)
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.brown)
-                .preferredColorScheme(.light)  // the cream-and-yellow look is designed for light mode
+                .tint(.brandPrimary)
         }
     }
 }
@@ -31,6 +36,10 @@ enum Route: Hashable {
     case fixed
     case signIn
     case engine
+    case dish(String)
+    case kitchen
+    case groupLunch
+    case chat
 }
 
 struct RootView: View {
@@ -56,14 +65,26 @@ struct RootView: View {
                 .tag(AppTab.me)
         }
         .dynamicTypeSize(model.easyMode ? (DynamicTypeSize.xxLarge ... .accessibility3) : (DynamicTypeSize.xSmall ... .accessibility3))
+        .overlay(alignment: .bottomTrailing) {
+            if model.showsOrderButton {
+                FloatingOrderButton { model.startOrder() }
+                    .padding(.trailing, Space.m)
+                    .padding(.bottom, 64)  // sits above the tab bar
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
         .overlay(alignment: .bottom) { ToastView() }
+        .animation(.easeOut(duration: Motion.press), value: model.showsOrderButton)
+        .sheet(isPresented: $model.showTableScan) {
+            TableScanSheet().environment(model)
+        }
         .sheet(isPresented: $model.showModeSheet, onDismiss: { model.modeFollowUp = .none }) {
             ModeSheet().environment(model)
         }
         .sheet(isPresented: $model.showFixMap) {
             FixMapView().environment(model)
         }
-        .fullScreenCover(isPresented: model.isPayingBinding) {
+        .sheet(isPresented: model.isPayingBinding) {
             PaymentFlowView().environment(model)
         }
         .task { model.applyLaunchArguments() }
@@ -101,6 +122,10 @@ struct RouteView: View {
         case .fixed: FixedView()
         case .signIn: SignInView()
         case .engine: EngineView()
+        case .dish(let id): DishView(itemID: id)
+        case .kitchen: KitchenView()
+        case .groupLunch: GroupLunchView()
+        case .chat: ChatOrderView()
         }
     }
 }

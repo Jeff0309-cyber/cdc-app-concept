@@ -18,8 +18,8 @@ struct OrdersView: View {
                     OrderRow(order: order)
                 }
             }
-            .fixTag("FIX · Orders has its own tab, guest orders included")
-            .padding(.horizontal, Theme.gutter)
+            .fixTag("r3 · Orders has its own tab, guest orders included (r4)")
+            .padding(.horizontal, Space.m)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -40,12 +40,12 @@ struct OrderRow: View {
                         Text(order.id).font(.headline)
                         Pill(text: order.mode.title, tone: order.mode == .dineIn ? .dineIn : .takeaway)
                         if order.isGuest {
-                            Pill(text: "Guest · on this phone", tone: .gray)
+                            Pill(text: "Guest · on this phone", tone: .quiet)
                         }
                     }
                     Text("\(order.placedAt.formatted(.dateTime.day().month(.abbreviated))) · \(model.branch(order.branchID).zh) · \(model.summary(of: order))")
                         .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,13 +57,13 @@ struct OrderRow: View {
                 Text(Money.format(order.total)).font(.headline)
                 Text(order.stageTitle)
                     .font(.caption)
-                    .foregroundStyle(order.status == .awaitingPayment ? Theme.warn : Theme.mute)
+                    .foregroundStyle(order.status == .awaitingPayment ? Color.warning : Color.textSecondary)
                 if order.status == .collected {
                     Button("Reorder") { model.reorder(order.id) }
                         .buttonStyle(SmallButtonStyle(filled: false))
                 }
             }
         }
-        .card()
+        .brandCard()
     }
 }

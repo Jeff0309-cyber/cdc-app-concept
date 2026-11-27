@@ -36,14 +36,14 @@ struct BranchPickerView: View {
                 if let summary = summary(count: shown.count) {
                     Label(summary, systemImage: isSearching ? "magnifyingglass" : "location.fill")
                         .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                 }
 
                 VStack(spacing: 12) {
                     if shown.isEmpty {
                         Text(emptyMessage)
                             .font(.subheadline)
-                            .foregroundStyle(Theme.mute)
+                            .foregroundStyle(Color.textSecondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 30)
@@ -56,9 +56,9 @@ struct BranchPickerView: View {
                         }
                     }
                 }
-                .fixTag("FIX · Every favourite is listed, not just 1", active: model.branchTab == .favourites)
+                .fixTag("r7 · Every favourite branch is listed, not just 1", active: model.branchTab == .favourites)
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
@@ -69,16 +69,20 @@ struct BranchPickerView: View {
     }
 
     private var regionChips: some View {
-        HStack(spacing: 8) {
-            Chip(title: "All", isOn: region == nil) { region = nil }
-            ForEach(Region.allCases) { option in
-                let count = SampleData.branches.filter { $0.region == option }.count
-                Chip(title: "\(option.shortTitle) \(count)", isOn: region == option) {
-                    region = region == option ? nil : option
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.s) {
+                Chip(title: "All", isOn: region == nil) { region = nil }
+                ForEach(Region.allCases) { option in
+                    let count = SampleData.branches.filter { $0.region == option }.count
+                    Chip(title: "\(option.shortTitle) \(count)", isOn: region == option) {
+                        region = region == option ? nil : option
+                    }
+                    .accessibilityLabel("\(option.title), \(count) branches")
                 }
-                .accessibilityLabel("\(option.title), \(count) branches")
             }
+            .padding(.horizontal, Space.m)
         }
+        .padding(.horizontal, -Space.m)
     }
 
     private func summary(count: Int) -> String? {
@@ -112,39 +116,43 @@ struct BranchRow: View {
     var body: some View {
         let isFavourite = model.favourites.contains(branch.id)
         let isSelected = model.branchID == branch.id
-        HStack(spacing: 10) {
+        HStack(spacing: Space.s) {
+            // Line one: name, distance and wait. Line two: the address.
             Button(action: onPick) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(branch.zh).font(.headline)
-                        Text(branch.area).font(.caption).foregroundStyle(Theme.mute)
+                        Text(branch.zh).font(Theme.heading()).foregroundStyle(Color.textPrimary)
+                        Text(branch.area).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(branch.distanceText).font(.footnote.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(Color.textPrimary)
+                        Text("· ~\(branch.waitMinutes) min").font(.footnote.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(branch.isBusy ? Color.warning : Color.success)
                     }
-                    Text(branch.address).font(.caption).foregroundStyle(Theme.mute)
-                    Text(branch.addressZH).font(.caption2).foregroundStyle(Theme.mute)
-                    HStack(spacing: 6) {
-                        Pill(text: branch.distanceText, systemImage: "location")
-                        Pill(text: "~\(branch.waitMinutes) min · \(branch.isBusy ? "Busy" : "Normal")",
-                             systemImage: "clock", tone: branch.isBusy ? .warn : .ok)
-                    }
-                    .padding(.top, 2)
+                    Text(branch.address)
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(branch.zh), \(branch.area), \(branch.distanceText), about \(branch.waitMinutes) minutes\(branch.isBusy ? ", busy" : ""). \(branch.address)")
             .accessibilityHint(isSelected ? "Selected branch" : "Order from this branch")
 
             Button { model.toggleFavourite(branch.id) } label: {
                 Image(systemName: isFavourite ? "heart.fill" : "heart")
                     .font(.title3)
-                    .foregroundStyle(isFavourite ? Theme.red : Theme.idle)
-                    .frame(width: 40, height: 40)
+                    .foregroundStyle(isFavourite ? Color.brandPrimary : Color.textSecondary)
+                    .frame(width: Touch.minimum, height: Touch.minimum)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isFavourite ? "Remove \(branch.zh) from favourites" : "Add \(branch.zh) to favourites")
         }
-        .card()
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            .strokeBorder(isSelected ? Theme.brown : .clear, lineWidth: 2))
+        .brandCard()
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+            .strokeBorder(isSelected ? Color.brandPrimary : .clear, lineWidth: 2))
     }
 }

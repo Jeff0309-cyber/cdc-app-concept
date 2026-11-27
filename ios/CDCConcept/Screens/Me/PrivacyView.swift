@@ -28,8 +28,8 @@ struct PrivacyView: View {
                         .disabled(!model.settings.offerMessages)
                     }
                 }
-                .tint(Theme.green)
-                .card()
+                .tint(Color.success)
+                .brandCard()
                 .solutionTag("S1 · Responsible AI controls (PDPO)")
 
                 NoteRow(systemImage: "tray.full",
@@ -46,11 +46,11 @@ struct PrivacyView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 14)
-                .card(padding: 0)
+                .brandCard(padding: 0)
 
                 NoteRow(systemImage: "lock.shield", text: "Personalisation is opt-in. We never sell your data.")
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .screenBackground()
         .navigationTitle("Privacy and messages")
@@ -60,7 +60,7 @@ struct PrivacyView: View {
     private func rowLabel(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.subheadline.weight(.semibold))
-            Text(detail).font(.caption).foregroundStyle(Theme.mute)
+            Text(detail).font(.caption).foregroundStyle(Color.textSecondary)
         }
     }
 
@@ -68,7 +68,7 @@ struct PrivacyView: View {
         HStack {
             Text(title).font(.subheadline)
             Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(Theme.mute)
+            Image(systemName: "chevron.right").foregroundStyle(Color.textSecondary)
         }
         .padding(.vertical, 13)
         .contentShape(Rectangle())

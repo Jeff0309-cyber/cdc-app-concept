@@ -30,7 +30,7 @@ struct FeedbackView: View {
                     TextField("Anything else? (optional)", text: $comment, axis: .vertical)
                         .lineLimit(3...5)
                         .padding(10)
-                        .background(Theme.cream, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Color.canvas, in: RoundedRectangle(cornerRadius: Radius.input, style: .continuous))
                     Button("Send to the store manager") {
                         model.flash("Sent to the store manager. Thank you!")
                         dismiss()
@@ -38,12 +38,12 @@ struct FeedbackView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(rating == 0)
                 }
-                .card()
+                .brandCard()
                 .solutionTag("S2 · Goes straight to the store manager")
                 NoteRow(systemImage: "checkmark.seal",
                         text: "Problems that keep coming up are listed in “You said, we fixed” once they're solved.")
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .screenBackground()
         .navigationTitle("Rate your meal")
@@ -56,7 +56,8 @@ struct FeedbackView: View {
                 Button { rating = value } label: {
                     Image(systemName: value <= rating ? "star.fill" : "star")
                         .font(.system(size: 32))
-                        .foregroundStyle(value <= rating ? Theme.yellow : Theme.idle)
+                        .foregroundStyle(value <= rating ? Color.brandAction : Color.textSecondary)
+                        .frame(minWidth: Touch.minimum, minHeight: Touch.minimum)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(value) star\(value == 1 ? "" : "s")")

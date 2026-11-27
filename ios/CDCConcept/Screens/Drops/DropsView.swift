@@ -1,35 +1,40 @@
 import SwiftUI
 
 /// Solution 3: Newstalgia and festival drops, built on the 1968 heritage that rivals can't copy.
+/// The one place for a retro serif: the drop's title.
 struct DropsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 RetroDropCard()
-                    .solutionTag("S3 · Newstalgia: a heritage rivals can't copy", radius: 20)
-                SectionLabel("Coming up")
-                ForEach(SampleData.upcomingDrops) { drop in
-                    let isOn = model.notifyDrops.contains(drop.id)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(drop.title).font(.subheadline.weight(.bold))
-                            Text(drop.detail).font(.caption).foregroundStyle(Theme.mute)
+                    .solutionTag("S3 · Newstalgia: a heritage rivals can't copy")
+                VStack(alignment: .leading, spacing: Space.s) {
+                    SectionHeader("Coming up")
+                    ForEach(SampleData.upcomingDrops) { drop in
+                        let isOn = model.notifyDrops.contains(drop.id)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(drop.title).font(Theme.heading(.subheadline))
+                                Text(drop.detail).font(.caption).foregroundStyle(Color.textSecondary)
+                            }
+                            Spacer()
+                            Button(isOn ? "✓ On" : "Notify me") { model.toggleNotify(drop.id) }
+                                .buttonStyle(SmallButtonStyle(filled: false))
                         }
-                        Spacer()
-                        Button(isOn ? "✓ On" : "Notify me") { model.toggleNotify(drop.id) }
-                            .buttonStyle(SmallButtonStyle(filled: !isOn))
+                        .brandCard()
                     }
-                    .card()
                 }
-                SectionLabel("Retro stamp card")
-                StampCard()
-                    .solutionTag("S3 · Weekend stamps bring visits back")
+                VStack(alignment: .leading, spacing: Space.s) {
+                    SectionHeader("Retro stamp card")
+                    StampCard()
+                        .solutionTag("S3 · Weekend stamps bring visits back")
+                }
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 14)
-            .padding(.bottom, 24)
+            .padding(.horizontal, Space.m)
+            .padding(.top, Space.s)
+            .padding(.bottom, 96)
         }
         .screenBackground()
         .navigationTitle("Drops")
@@ -40,48 +45,54 @@ struct RetroDropCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.s) {
             Text("NEWSTALGIA DROP #1 · SINCE 1968")
-                .font(.system(.caption2, design: .rounded, weight: .heavy))
-                .kerning(1.2)
+                .font(.caption2.weight(.semibold))
+                .kerning(1.4)
+                .foregroundStyle(Color.onDeepSecondary)
             ZStack {
-                Circle().fill(.white).frame(width: 104, height: 104)
-                Circle().strokeBorder(Theme.red, lineWidth: 7).frame(width: 104, height: 104)
-                Circle().strokeBorder(Theme.red, lineWidth: 2).frame(width: 118, height: 118)
-                Text("焗").font(.system(size: 42, weight: .black, design: .rounded))
+                Circle().strokeBorder(Color.onDeep, lineWidth: 6).frame(width: 100, height: 100)
+                Circle().strokeBorder(Color.onDeepSecondary, lineWidth: 1.5).frame(width: 114, height: 114)
+                Text("焗").font(.system(size: 42, weight: .bold, design: .serif)).foregroundStyle(Color.onDeep)
             }
-            .padding(.vertical, 6)
-            Text("1968 Baked Pork Chop Rice").font(Theme.title(.title3))
-            Text("復刻1968焗豬扒飯 · $68").font(.footnote.weight(.bold))
+            .padding(.vertical, 4)
+            .accessibilityHidden(true)
+            Text("1968 Baked Pork Chop Rice")
+                .font(Theme.retro(.title2))
+                .foregroundStyle(Color.onDeep)
+                .multilineTextAlignment(.center)
+            Text("復刻1968焗豬扒飯 · $68").font(.footnote.weight(.semibold)).foregroundStyle(Color.onDeep)
             Text("The original 1968 recipe, served in a retro box. 150 per store per day.")
                 .font(.footnote)
+                .foregroundStyle(Color.onDeepSecondary)
                 .multilineTextAlignment(.center)
             HStack(spacing: 4) {
                 Text("Drops Sat 11:00 ·")
-                DropCountdown().fontWeight(.bold)
+                DropCountdown().fontWeight(.semibold)
             }
             .font(.footnote)
-            .foregroundStyle(Theme.yellowSoft)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(Theme.brown, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .foregroundStyle(Color.onDeep)
+            .padding(.vertical, 6)
             if model.reservedDrop {
-                Button("✓ Reserved at \(model.branch.zh) · set aside for you") { model.toggleReservation() }
-                    .buttonStyle(SecondaryButtonStyle())
+                Button("✓ Reserved at \(model.branch.zh)") { model.toggleReservation() }
+                    .buttonStyle(SmallButtonStyle(filled: true))
+                Text("One portion is set aside for you. Tap to cancel.")
+                    .font(.caption)
+                    .foregroundStyle(Color.onDeepSecondary)
             } else {
                 Button("Reserve one") { model.toggleReservation() }
                     .buttonStyle(PrimaryButtonStyle())
             }
             ShareLink(item: "I reserved the 1968 Baked Pork Chop Rice, Café de Coral's Newstalgia Drop #1 #Newstalgia #大家樂") {
                 Label("Share story card", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.onDeep)
+                    .frame(minHeight: Touch.minimum)
             }
-            .buttonStyle(GhostButtonStyle())
         }
-        .foregroundStyle(Theme.brown)
-        .padding(16)
+        .padding(Space.l)
         .frame(maxWidth: .infinity)
-        .background(Theme.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.brown, lineWidth: 3))
+        .background(Color.brandDeep, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 }
 
@@ -95,28 +106,28 @@ struct StampCard: View {
             }
             Text("3 of 8 collected. Weekend and public-holiday visits earn double stamps.")
                 .font(.caption)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
         }
-        .card()
+        .brandCard()
     }
 
     private func stampView(_ text: String, collected: Bool) -> some View {
         Circle()
-            .fill(collected ? Color(hex: 0xFFF1EE) : .clear)
+            .fill(collected ? Color.brandSoft : Color.clear)
             .aspectRatio(1, contentMode: .fit)
-            .overlay(Circle().strokeBorder(collected ? Theme.red : Theme.idle,
+            .overlay(Circle().strokeBorder(collected ? Color.brandPrimary : Color.hairline,
                                            style: StrokeStyle(lineWidth: collected ? 3 : 2, dash: collected ? [] : [4, 3])))
             .overlay(
                 Text(text)
-                    .font(.system(.caption2, design: .rounded, weight: .heavy))
-                    .foregroundStyle(collected ? Theme.red : Color(hex: 0xC9BBA6))
+                    .font(.system(.caption2, design: .serif, weight: .bold))
+                    .foregroundStyle(collected ? Color.brandPrimary : Color.textSecondary)
             )
             .rotationEffect(.degrees(collected ? -8 : 0))
             .accessibilityLabel("\(text) stamp, \(collected ? "collected" : "not collected yet")")
     }
 }
 
-/// Live countdown to the next Saturday 11:00 drop.
+/// Live countdown to the next Saturday 11:00 drop. It counts to a real time, so it's never fake urgency.
 struct DropCountdown: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in

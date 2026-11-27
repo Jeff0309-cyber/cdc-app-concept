@@ -78,7 +78,25 @@ final class AppModel {
     var cart: [CartLine] = []
     var appliedCouponID: String?
     var payment: PaymentMethod = .octopus
-    var pickupSlot = "asap"
+    /// The chosen pickup slot, in minutes after midnight. Nil means as soon as possible.
+    var pickupMinutes: Int?
+    var pickupDay: SlotDay = .today
+    /// Dine-in at a table, from the table's QR code.
+    var tableNumber: Int?
+    var showTableScan = false
+    /// Greener choices for takeaway. Each one is worth a few points.
+    var noCutlery = false
+    var ownContainer = false
+    var menuSection: MenuSection = .menu
+    var dietFilters: Set<DietFilter> = []
+    var favouriteDishes: Set<String> = ["p1", "p4"]
+
+    // MARK: Group lunch
+    /// Colleagues who have joined the organiser's link. Nil when there's no group order.
+    var groupLines: [GroupLine]?
+    var groupMyItemID = "p1"
+    var groupCompanyAccount = false
+    @ObservationIgnored private var orderingForGroup = false
 
     // MARK: The order record (saved between launches)
     private(set) var customerID: String
@@ -107,6 +125,15 @@ final class AppModel {
     var showFixTags = true
     var simulatePaymentHang = false
     var showFixMap = false
+    /// Pitch: Club 100 and messages are down at the lunch rush. Orders still go through.
+    private(set) var simulateOutage = false
+    /// Pitch: the "12:30 is full" choice, opened straight away.
+    var fullSlotPrompt: KitchenSlot?
+    /// Pitch: opens "Problem with my order" on the order ticket.
+    var problemOrderID: String?
+
+    /// The running model, for Siri and Shortcuts.
+    static weak var current: AppModel?
 
     // MARK: Transient UI
     var showModeSheet = false
@@ -252,11 +279,15 @@ final class AppModel {
     }
 
     func quantity(of itemID: String) -> Int {
-        cart.first { $0.itemID == itemID }?.quantity ?? 0
+        cart.filter { $0.itemID == itemID }.reduce(0) { $0 + $1.quantity }
+    }
+
+    func price(of line: CartLine) -> Double {
+        (item(line.itemID).price + line.unitExtra) * Double(line.quantity)
     }
 
     var subtotal: Double {
-        roundToTenth(cart.reduce(0.0) { $0 + item($1.itemID).price * Double($1.quantity) })
+        roundToTenth(cart.reduce(0.0) { $0 + price(of: $1) })
     }
 
     // MARK: - Wallet and points
@@ -286,13 +317,21 @@ final class AppModel {
         walletCoupons.first { $0.id == appliedCouponID }
     }
 
+    /// Offers from the engine pause in nearly-full slots, so they move people to quieter times
+    /// instead of adding to the rush. A coupon bought with points always works.
+    func isPausedBySlot(_ coupon: Coupon) -> Bool {
+        coupon.id != SampleData.pointsCoupon.id && (chosenSlot?.isNearlyFull ?? false)
+    }
+
     func isEligible(_ coupon: Coupon) -> Bool {
+        if isPausedBySlot(coupon) { return false }
         if let itemID = coupon.itemID, quantity(of: itemID) == 0 { return false }
         return subtotal >= coupon.minimumSpend
     }
 
     /// What a coupon still needs before it applies, e.g. "Spend $50 to use".
     func requirement(for coupon: Coupon) -> String {
+        if isPausedBySlot(coupon) { return "Paused while \(chosenSlot?.label ?? "this slot") is nearly full. Pick a quieter time" }
         if let itemID = coupon.itemID, quantity(of: itemID) == 0 { return "Add \(item(itemID).name) to use" }
         return "Spend \(Money.format(coupon.minimumSpend)) to use"
     }
@@ -308,15 +347,41 @@ final class AppModel {
 
     /// 400 welcome points, less 200 spent on the lunch coupon, plus 1 point per dollar on every order.
     var points: Int {
-        let earned = memberOrders.filter { $0.status != .awaitingPayment }.reduce(0) { $0 + Int($1.total.rounded()) }
+        let earned = memberOrders.filter { $0.status != .awaitingPayment && $0.pointsPending != true }
+            .reduce(0) { $0 + Self.pointsEarned(by: $1) }
         return 400 - 200 + earned
     }
 
+    /// Points waiting while Club 100 is down. They arrive when it's back.
+    var pendingPoints: Int {
+        memberOrders.filter { $0.status != .awaitingPayment && $0.pointsPending == true }
+            .reduce(0) { $0 + Self.pointsEarned(by: $1) }
+    }
+
+    /// One point per dollar the member paid, plus any greener-choice points.
+    /// On a company-paid group lunch, points come from the organiser's own dish only.
+    static func pointsEarned(by order: Order) -> Int {
+        let base = order.companyAccount == true
+            ? order.lines.reduce(0.0) { sum, line in
+                sum + (SampleData.menu.first { $0.id == line.itemID }?.price ?? 0) * Double(line.quantity)
+            }
+            : order.total
+        return Int(base.rounded()) + (order.greenerPoints ?? 0)
+    }
+
+    /// Every 500 points earns a free lunch set.
+    static let rewardStep = 500
+    var nextRewardAt: Int { (points / Self.rewardStep + 1) * Self.rewardStep }
+    let nextRewardName = "a free lunch set"
+
     var ledger: [LedgerEntry] {
         let calendar = Calendar.current
-        var entries = memberOrders.filter { $0.status != .awaitingPayment }.map {
-            LedgerEntry(id: $0.id, date: $0.placedAt, detail: "Order \($0.id) · \(branch($0.branchID).zh)",
-                        delta: "+\(Int($0.total.rounded())) pts")
+        var entries = memberOrders.filter { $0.status != .awaitingPayment }.map { order in
+            let greener = (order.greenerPoints ?? 0) > 0 ? " · greener choice" : ""
+            let pending = order.pointsPending == true ? " · pending until Club 100 is back" : ""
+            return LedgerEntry(id: order.id, date: order.placedAt,
+                               detail: "Order \(order.id) · \(branch(order.branchID).zh)\(greener)\(pending)",
+                               delta: "+\(Self.pointsEarned(by: order)) pts")
         }
         let today = calendar.startOfDay(for: .now)
         if let bought = calendar.date(byAdding: .day, value: -3, to: today) {
@@ -331,13 +396,53 @@ final class AppModel {
 
     // MARK: - Pickup and branches
 
-    var pickupSlots: [PickupSlot] {
-        [
-            PickupSlot(id: "asap", time: "ASAP", note: "~\(branch.waitMinutes) min"),
-            PickupSlot(id: "1245", time: "12:45", note: "Quieter"),
-            PickupSlot(id: "1300", time: "13:00", note: ""),
-            PickupSlot(id: "1315", time: "13:15", note: "Quietest"),
-        ]
+    /// The kitchen's 5-minute slots at a branch (the current one by default).
+    func slots(_ day: SlotDay, at branchID: String? = nil) -> [KitchenSlot] {
+        SampleData.slots(at: branch(branchID ?? self.branchID), day: day)
+    }
+
+    /// As soon as possible: the earliest slot today that isn't full or nearly full.
+    var asapSlot: KitchenSlot? {
+        slots(.today).first { !$0.isFull && !$0.isNearlyFull }
+    }
+
+    var chosenSlot: KitchenSlot? {
+        if let minutes = pickupMinutes, let slot = slots(pickupDay).first(where: { $0.minutes == minutes }) {
+            return slot
+        }
+        return pickupDay == .today ? asapSlot : slots(.tomorrow).first { $0.minutes == 12 * 60 + 30 }
+    }
+
+    /// When a slot is full: the next slot here with room, and the nearest branch with room at the same time.
+    func alternatives(to slot: KitchenSlot) -> (later: KitchenSlot?, nearby: (branch: Branch, slot: KitchenSlot)?) {
+        let later = slots(slot.day).first { $0.minutes > slot.minutes && !$0.isFull && !$0.isNearlyFull }
+        let here = branch
+        let others = SampleData.branches.filter { $0.id != here.id }
+            .sorted { here.coordinate.kilometres(to: $0.coordinate) < here.coordinate.kilometres(to: $1.coordinate) }
+        for other in others {
+            if let match = SampleData.slots(at: other, day: slot.day).first(where: { $0.minutes == slot.minutes }),
+               !match.isFull, !match.isNearlyFull {
+                return (later, (other, match))
+            }
+        }
+        return (later, nil)
+    }
+
+    func choosePickup(_ slot: KitchenSlot?, day: SlotDay = .today, at branchID: String? = nil) {
+        if let branchID, branchID != self.branchID {
+            self.branchID = branchID
+            flash("Branch set to \(branch.zh)")
+        }
+        pickupDay = slot?.day ?? day
+        pickupMinutes = slot?.minutes
+        fullSlotPrompt = nil
+        if let coupon = appliedCoupon, !isEligible(coupon) { appliedCouponID = nil }
+    }
+
+    /// Points for greener choices on this order: no cutlery 5, your own container 10. Takeaway only.
+    var greenerPoints: Int {
+        guard mode == .takeaway else { return 0 }
+        return (noCutlery ? 5 : 0) + (ownContainer ? 10 : 0)
     }
 
     var branchList: [Branch] {
@@ -400,8 +505,30 @@ final class AppModel {
 
     // MARK: - Ordering
 
+    /// The floating order button shows where people start orders (Home, Drops, Orders), and hides once
+    /// they're ordering or paying.
+    var showsOrderButton: Bool {
+        [.home, .drops, .orders].contains(tab) && (paths[tab] ?? []).isEmpty && paymentPhase == nil
+    }
+
+    /// The floating order button: back to your cart if it has something in it, otherwise the menu.
+    func startOrder() {
+        if cart.isEmpty {
+            open(.menu)
+        } else {
+            open(.menu, [.checkout])
+        }
+    }
+
+    /// Siri and Shortcuts: "Order my usual".
+    func orderUsualFromSiri() {
+        open(.home)
+        orderUsual()
+    }
+
     func choose(_ newMode: DiningMode) {
         mode = newMode
+        if newMode == .takeaway { tableNumber = nil }
         if showModeSheet {
             showModeSheet = false
             if modeFollowUp == .usual {
@@ -429,8 +556,53 @@ final class AppModel {
         }
     }
 
+    /// Adds a dish with the customiser's choices. Each different set of choices is its own line.
+    func add(_ itemID: String, options: [String], extra: Double, quantity count: Int = 1) {
+        let menuItem = item(itemID)
+        guard !menuItem.isSoldOut, count > 0 else { return }
+        if let limit = menuItem.stockLimit, quantity(of: itemID) + count > limit {
+            flash("That's all the stock left at this branch")
+            return
+        }
+        let line = CartLine(itemID: itemID, quantity: count, options: options.isEmpty ? nil : options,
+                            extra: extra == 0 ? nil : extra)
+        if let index = cart.firstIndex(where: { $0.id == line.id }) {
+            cart[index].quantity += count
+        } else {
+            cart.append(line)
+        }
+        flash("\(menuItem.name) added")
+    }
+
+    /// The stepper on one checkout line, so dishes with different choices change separately.
+    func changeQuantity(of lineID: String, by delta: Int) {
+        guard let index = cart.firstIndex(where: { $0.id == lineID }) else { return }
+        let menuItem = item(cart[index].itemID)
+        if delta > 0, let limit = menuItem.stockLimit, quantity(of: menuItem.id) >= limit {
+            flash("That's all the stock left at this branch")
+            return
+        }
+        cart[index].quantity += delta
+        if cart[index].quantity <= 0 { cart.remove(at: index) }
+        if let coupon = appliedCoupon, !isEligible(coupon) { appliedCouponID = nil }
+    }
+
+    func toggleFavouriteDish(_ itemID: String) {
+        if favouriteDishes.contains(itemID) {
+            favouriteDishes.remove(itemID)
+        } else {
+            favouriteDishes.insert(itemID)
+        }
+    }
+
+    /// Dishes from the member's past orders, most recent first.
+    var previousDishes: [MenuItem] {
+        var seen = Set<String>()
+        return orders.flatMap { $0.lines.map(\.itemID) }.filter { seen.insert($0).inserted }.map { item($0) }
+    }
+
     func remove(_ itemID: String) {
-        guard let index = cart.firstIndex(where: { $0.itemID == itemID }) else { return }
+        guard let index = cart.lastIndex(where: { $0.itemID == itemID }) else { return }
         cart[index].quantity -= 1
         if cart[index].quantity <= 0 { cart.remove(at: index) }
         if let coupon = appliedCoupon, !isEligible(coupon) { appliedCouponID = nil }
@@ -524,9 +696,25 @@ final class AppModel {
         let member = isSignedIn
         let id = member ? "A\(highestOrderNumber + 1)" : "G-\(highestGuestNumber + 1)"
         let coupon = discount > 0 ? appliedCoupon : nil
-        let newOrder = Order(id: id, placedAt: now, lines: cart, total: total, mode: mode, branchID: branchID,
+        var newOrder = Order(id: id, placedAt: now, lines: cart, total: total, mode: mode, branchID: branchID,
                              payment: payment, status: .awaitingPayment, stage: 0, isGuest: !member,
                              couponID: coupon?.id, couponTitle: coupon?.title)
+        newOrder.tableNumber = mode == .dineIn ? tableNumber : nil
+        newOrder.isForTomorrow = pickupDay == .tomorrow ? true : nil
+        newOrder.pickupLabel = (pickupMinutes != nil || pickupDay == .tomorrow) ? chosenSlot?.label : nil
+        newOrder.orderKey = String(UUID().uuidString.prefix(8))
+        newOrder.pointsPending = member && simulateOutage ? true : nil
+        if member, greenerPoints > 0 {
+            newOrder.greenerPoints = greenerPoints
+            newOrder.greenerChoices = [noCutlery ? "No cutlery" : nil, ownContainer ? "Own container" : nil].compactMap { $0 }
+        }
+        if orderingForGroup, let group = groupLines {
+            newOrder.groupLines = group
+            newOrder.companyAccount = groupCompanyAccount ? true : nil
+            if groupCompanyAccount {
+                newOrder.total = roundToTenth(total + group.reduce(0) { $0 + item($1.itemID).price })
+            }
+        }
         if member {
             histories[customerID, default: []].append(newOrder)
         } else {
@@ -555,16 +743,28 @@ final class AppModel {
             order.status = .inProgress
             order.stage = 0
         }
+        let scheduled = order(id)?.isScheduled == true
         cart = []
         appliedCouponID = nil
         activeOrderID = id
         pendingOrderID = nil
         paymentPhase = nil
+        if orderingForGroup {
+            orderingForGroup = false
+            groupLines = nil
+            groupCompanyAccount = false
+        }
+        pickupMinutes = nil
+        pickupDay = .today
         paths[tab] = []
         open(.orders, [.order(id)])
         persist()
-        flash("Paid. Order \(id) is saved in Orders.")
-        startProgress(of: id)
+        if scheduled {
+            flash("Paid. Order \(id) is booked for tomorrow \(order(id)?.pickupLabel ?? ""). The kitchen starts it so it's ready when you arrive.")
+        } else {
+            flash("Paid. Order \(id) is saved in Orders.")
+            startProgress(of: id)
+        }
     }
 
     func keepWaiting() {
@@ -593,6 +793,7 @@ final class AppModel {
 
     /// Drops an unpaid order. Its coupon goes back to "available" because nothing used it.
     private func releasePendingOrder() {
+        orderingForGroup = false
         guard let id = pendingOrderID else { return }
         guestOrders.removeAll { $0.id == id }
         histories[customerID]?.removeAll { $0.id == id }
@@ -627,6 +828,76 @@ final class AppModel {
             if order.status == .inProgress { order.stage = stage }
         }
         if stage == 2 && activeOrderID == id { flash("Order \(id) is ready for pickup") }
+    }
+
+    // MARK: - After the order
+
+    /// "Problem with my order": remake or refund in two taps, sent to the branch.
+    func reportProblem(_ orderID: String, issue: String, remedy: Remedy) {
+        guard let past = order(orderID) else { return }
+        updateOrder(orderID) { $0.problem = OrderProblem(issue: issue, remedy: remedy, reportedAt: now) }
+        problemOrderID = nil
+        persist()
+        let place = branch(past.branchID).zh
+        switch remedy {
+        case .remake:
+            flash("Sent to \(place). Show order \(orderID) at the counter and they'll make it again.")
+        case .refund:
+            flash("Refund of \(Money.format(past.total)) requested. It goes back to \(past.payment.title) in 1 to 3 days.")
+        }
+    }
+
+    // MARK: - Dine-in at the table
+
+    /// Scanning the QR code on a table: dine-in at that table, order and pay from the seat.
+    func seatAtTable(_ number: Int, branchID: String = "csw") {
+        self.branchID = branchID
+        tableNumber = number
+        mode = .dineIn
+        showTableScan = false
+        flash("Table \(number) at \(branch.zh). Order and pay here, then collect when your number is called.")
+    }
+
+    // MARK: - Group lunch
+
+    /// Starts a group order. Colleagues join through a shared link and each pay their own way.
+    func startGroupLunch() {
+        groupLines = []
+        groupCompanyAccount = false
+        groupMyItemID = profile.usualLines.first?.itemID ?? "p1"
+        push(.groupLunch)
+    }
+
+    /// Pitch: the next colleague opens the link and picks a dish.
+    func colleagueJoins() {
+        guard var lines = groupLines, lines.count < SampleData.groupColleagues.count else { return }
+        let next = SampleData.groupColleagues[lines.count]
+        lines.append(next)
+        groupLines = lines
+        flash("\(next.name) picked \(item(next.itemID).name)\(next.paid ? " and paid" : "")")
+    }
+
+    func colleaguePays(_ name: String) {
+        guard let index = groupLines?.firstIndex(where: { $0.name == name }) else { return }
+        groupLines?[index].paid = true
+        groupLines?[index].paidWith = "PayMe"
+        flash("\(name) paid with PayMe")
+    }
+
+    var groupIsReady: Bool {
+        guard let lines = groupLines, !lines.isEmpty else { return false }
+        return groupCompanyAccount || lines.allSatisfy(\.paid)
+    }
+
+    /// One ticket and one pickup slot for the whole group. The organiser pays for their own dish,
+    /// or for everyone when the company account is on.
+    func sendGroupOrder() {
+        guard groupIsReady else { return }
+        if mode == nil { mode = .takeaway }
+        cart = [CartLine(itemID: groupMyItemID, quantity: 1)]
+        appliedCouponID = nil
+        orderingForGroup = true
+        placeOrder()
     }
 
     // MARK: - Drops and account
@@ -671,11 +942,39 @@ final class AppModel {
         activeOrderID = nil
         paymentPhase = nil
         reservedDrop = false
+        groupLines = nil
+        tableNumber = nil
+        pickupMinutes = nil
+        pickupDay = .today
         // Old routes may point at the previous customer's orders. The engine screen stays open if it's showing.
         let keepEngine = paths[tab]?.last == .engine
         paths = [:]
         if keepEngine { paths[tab] = [.engine] }
         persist()
+    }
+
+    /// Pitch: Club 100 and messages go down at the lunch rush. Orders still go through, points wait,
+    /// and arrive once it's back.
+    func setOutage(_ on: Bool) {
+        simulateOutage = on
+        guard !on else {
+            flash("Outage on: Club 100 and messages are down. Ordering still works.")
+            return
+        }
+        let arriving = pendingPoints
+        for key in Array(histories.keys) {
+            histories[key] = histories[key]?.map { order in
+                var order = order
+                order.pointsPending = nil
+                return order
+            }
+        }
+        persist()
+        flash(arriving > 0 ? "Club 100 is back. \(arriving) waiting points have arrived." : "Club 100 and messages are back.")
+    }
+
+    var outageBinding: Binding<Bool> {
+        Binding(get: { self.simulateOutage }, set: { self.setOutage($0) })
     }
 
     /// Moves the simulated date on 2 weeks with no visits, so judges can watch the win-back ladder advance.
@@ -705,6 +1004,17 @@ final class AppModel {
         pendingOrderID = nil
         paymentPhase = nil
         reservedDrop = false
+        groupLines = nil
+        tableNumber = nil
+        pickupMinutes = nil
+        pickupDay = .today
+        noCutlery = false
+        ownContainer = false
+        dietFilters = []
+        menuSection = .menu
+        fullSlotPrompt = nil
+        problemOrderID = nil
+        if simulateOutage { simulateOutage = false }
         persist()
         if announce { flash("Demo reset. Every customer is back to their starting history.") }
     }
@@ -754,8 +1064,11 @@ final class AppModel {
         case .orders, .guestOrders:
             open(.orders)
         case .homeAskMode:
+            // The one-tap usual asks dine-in or takeaway first, with nothing chosen for you.
             mode = nil
             open(.home)
+            modeFollowUp = .usual
+            showModeSheet = true
         case .menuAskMode:
             mode = nil
             open(.menu)
@@ -797,6 +1110,46 @@ final class AppModel {
         case .customer(let id):
             switchCustomer(id)
             open(.home)
+        case .capacity:
+            seedCart()
+            choosePickup(nil)
+            fullSlotPrompt = slots(.today).first { $0.isFull }
+            open(.menu, [.checkout])
+        case .tomorrow:
+            seedCart()
+            choosePickup(slots(.tomorrow).first { $0.minutes == 12 * 60 + 30 })
+            open(.menu, [.checkout])
+        case .dish:
+            if mode == nil { mode = .takeaway }
+            open(.menu, [.dish("p1")])
+        case .problem:
+            if let latest = pastOrders.first(where: { !$0.isGuest }) {
+                problemOrderID = latest.id
+                open(.orders, [.order(latest.id)])
+            } else {
+                open(.orders)
+            }
+        case .table:
+            open(.home)
+            showTableScan = true
+        case .kitchen:
+            open(.me, [.kitchen])
+        case .outage:
+            if !simulateOutage { setOutage(true) }
+            open(.home)
+        case .group:
+            open(.home)
+            startGroupLunch()
+            colleagueJoins()
+            colleagueJoins()
+        case .chat:
+            if mode == nil { mode = .takeaway }
+            open(.menu, [.chat])
+        case .diet:
+            if mode == nil { mode = .takeaway }
+            menuSection = .menu
+            dietFilters = [.spicy]
+            open(.menu)
         }
     }
 
@@ -862,6 +1215,16 @@ final class AppModel {
         case "branches", "recent":
             branchTab = screen == "recent" ? .recent : .nearby
             open(.home, [.branch])
+        case "capacity": show(.capacity)
+        case "tomorrow": show(.tomorrow)
+        case "dish": show(.dish)
+        case "problem": show(.problem)
+        case "table": show(.table)
+        case "kitchen": show(.kitchen)
+        case "outage": show(.outage)
+        case "group": show(.group)
+        case "chat": show(.chat)
+        case "diet": show(.diet)
         case "fixmap":
             showFixMap = true
         default:

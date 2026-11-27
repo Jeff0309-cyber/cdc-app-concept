@@ -1,133 +1,134 @@
 import SwiftUI
 
+/// Me: a Club 100 panel, then grouped lists (Account, Wallet and Club 100, Privacy, Help),
+/// with the pitch demo last and set apart in neutral grey.
 struct MeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                profile
-                HStack(spacing: 10) {
-                    statTile(value: model.points.formatted(), label: "points")
-                    statTile(value: "\(model.walletCoupons.count)", label: "coupons")
+            VStack(alignment: .leading, spacing: Space.l) {
+                header
+                group("Wallet and Club 100") {
+                    MeRow(title: "Wallet and points history", systemImage: "wallet.pass", route: .wallet,
+                          detail: model.isSignedIn ? "\(model.walletCoupons.count) coupon\(model.walletCoupons.count == 1 ? "" : "s")" : nil)
+                    MeRow(title: "Inbox", systemImage: "envelope", route: .inbox)
                 }
-                settings
+                group("Privacy") {
+                    MeRow(title: "Privacy and messages", systemImage: "lock.shield", route: .privacy)
+                }
+                group("Help") {
+                    MeRow(title: "You said, we fixed", systemImage: "checkmark.seal", route: .fixed)
+                    Toggle(isOn: model.binding(\.easyMode)) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Easy Mode")
+                                Text("Bigger text and buttons").font(.caption).foregroundStyle(Color.textSecondary)
+                            }
+                        } icon: {
+                            Image(systemName: "textformat.size")
+                        }
+                    }
+                    .tint(.success)
+                    .frame(minHeight: Touch.minimum)
+                    Button { model.flash("Traditional Chinese is next on the plan: every screen, through a String Catalog.") } label: {
+                        HStack {
+                            Label("Language", systemImage: "globe")
+                            Spacer()
+                            Text("English · 繁體中文 next").font(.subheadline).foregroundStyle(Color.textSecondary)
+                        }
+                        .frame(minHeight: Touch.minimum)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if model.isSignedIn {
+                    group("Account") {
+                        HStack {
+                            Label("+852 •••• \(model.customer.phoneTail)", systemImage: "phone")
+                            Spacer()
+                            Text("Phone only").font(.subheadline).foregroundStyle(Color.textSecondary)
+                        }
+                        .frame(minHeight: Touch.minimum)
+                        Button { model.signOut() } label: {
+                            Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                                .foregroundStyle(Color.error)
+                                .frame(maxWidth: .infinity, minHeight: Touch.minimum, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 pitchCard
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
+            .padding(.bottom, 72)
         }
         .screenBackground()
         .navigationTitle("Me")
     }
 
-    @ViewBuilder private var profile: some View {
+    @ViewBuilder private var header: some View {
         if model.isSignedIn {
-            HStack(spacing: 12) {
-                avatar(String(model.customer.name.prefix(1)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(model.customer.name) · Club 100 member").font(.headline)
-                    Text("+852 •••• \(model.customer.phoneTail) · signed in with phone only").font(.caption).foregroundStyle(Theme.mute)
-                }
+            NavigationLink(value: Route.wallet) {
+                ClubPanel(name: model.customer.name, points: model.points, nextRewardAt: model.nextRewardAt,
+                          nextReward: model.nextRewardName,
+                          footnote: model.pendingPoints > 0 ? "\(model.pendingPoints) pts on the way" : nil)
             }
-            .card()
+            .buttonStyle(PressScale())
         } else {
             NavigationLink(value: Route.signIn) {
                 HStack(spacing: 12) {
-                    avatar("?")
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.title)
+                        .foregroundStyle(Color.brandPrimary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("You're ordering as a guest").font(.headline)
-                        Text("Sign in with just your phone number →").font(.caption).foregroundStyle(Theme.mute)
+                        Text("You're ordering as a guest").font(Theme.heading()).foregroundStyle(Color.textPrimary)
+                        Text("Join Club 100 with just your phone number").font(.footnote).foregroundStyle(Color.textSecondary)
                     }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(Color.textSecondary)
                 }
-                .card()
+                .brandCard()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressScale())
         }
     }
 
-    private func avatar(_ letter: String) -> some View {
-        Text(letter)
-            .font(Theme.title(.title3))
-            .foregroundStyle(Theme.brown)
-            .frame(width: 48, height: 48)
-            .background(Theme.yellow, in: Circle())
-    }
-
-    private func statTile(value: String, label: String) -> some View {
-        NavigationLink(value: Route.wallet) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(Theme.title())
-                Text(label).font(.caption).foregroundStyle(Theme.mute)
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeader(title)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                content()
             }
-            .card()
+            .font(.body)
+            .foregroundStyle(Color.textPrimary)
+            .brandCard(padding: 12)
         }
-        .buttonStyle(.plain)
-    }
-
-    private var settings: some View {
-        VStack(spacing: 0) {
-            MeRow(title: "Wallet and points history", systemImage: "wallet.pass", route: .wallet)
-            Divider()
-            MeRow(title: "Inbox", systemImage: "envelope", route: .inbox)
-            Divider()
-            MeRow(title: "Privacy and messages", systemImage: "lock.shield", route: .privacy)
-            Divider()
-            MeRow(title: "You said, we fixed", systemImage: "checkmark.seal", route: .fixed)
-            Divider()
-            Toggle(isOn: model.binding(\.easyMode)) {
-                Label {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Easy Mode")
-                        Text("Bigger text and buttons").font(.caption).foregroundStyle(Theme.mute)
-                    }
-                } icon: {
-                    Image(systemName: "textformat.size")
-                }
-            }
-            .tint(Theme.green)
-            .padding(.vertical, 10)
-            Divider()
-            Button { model.flash("The language switches instantly, with no reload") } label: {
-                HStack {
-                    Label("Language", systemImage: "globe")
-                    Spacer()
-                    Text("EN · 繁").font(.subheadline.weight(.bold)).foregroundStyle(Theme.mute)
-                }
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if model.isSignedIn {
-                Divider()
-                Button { model.signOut() } label: {
-                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                        .foregroundStyle(Theme.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .card(padding: 0)
     }
 
     private var pitchCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Eyebrow("PITCH DEMO · TEAM 26210")
-            Toggle("Show fix tags and pitch controls", isOn: model.binding(\.showFixTags))
-            Toggle("Simulate a payment hang", isOn: model.binding(\.simulatePaymentHang))
-            NavigationLink(value: Route.engine) {
-                Label("Open the behaviour engine", systemImage: "gearshape.2")
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: Space.s) {
+            Text("Pitch demo · Team 26210").font(Theme.heading()).foregroundStyle(Color.textPrimary)
+            Text("Tools for the presentation. They aren't part of the app.")
+                .font(.footnote)
+                .foregroundStyle(Color.textSecondary)
+            Toggle("Show fixes (r1, S1 dots)", isOn: $model.showFixTags)
+            Toggle("Payment hangs next time", isOn: $model.simulatePaymentHang)
+            Toggle("Lunch-rush outage", isOn: model.outageBinding)
+            HStack(spacing: Space.s) {
+                NavigationLink(value: Route.engine) { Text("Behaviour engine") }
+                    .buttonStyle(SecondaryButtonStyle())
+                NavigationLink(value: Route.kitchen) { Text("Kitchen screen") }
+                    .buttonStyle(SecondaryButtonStyle())
             }
-            .buttonStyle(PrimaryButtonStyle())
-            Button("Open the review → fix map") { model.showFixMap = true }
-                .buttonStyle(SecondaryButtonStyle())
+            Button("Review → fix map") { model.showFixMap = true }
+                .buttonStyle(GhostButtonStyle())
         }
         .font(.subheadline)
-        .tint(Theme.green)
-        .card()
+        .tint(.pitchSolution)
+        .pitchCard()
     }
 }
 
@@ -135,17 +136,21 @@ struct MeRow: View {
     let title: String
     let systemImage: String
     let route: Route
+    var detail: String?
 
     var body: some View {
         NavigationLink(value: route) {
             HStack {
                 Label(title, systemImage: systemImage)
                 Spacer()
+                if let detail {
+                    Text(detail).font(.subheadline).foregroundStyle(Color.textSecondary)
+                }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
             }
-            .padding(.vertical, 12)
+            .frame(minHeight: Touch.minimum)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

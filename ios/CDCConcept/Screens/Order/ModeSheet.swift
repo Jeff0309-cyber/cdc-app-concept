@@ -5,28 +5,37 @@ struct ModeSheet: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                Text("Dine-in or takeaway?").font(Theme.heading(.title3))
+                Text("Dine-in or takeaway?").font(Theme.title(.title3))
                 Spacer()
                 Button { model.showModeSheet = false } label: {
                     Image(systemName: "xmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 34, height: 34)
-                        .background(Theme.cream, in: Circle())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.textPrimary)
+                        .frame(width: 32, height: 32)
+                        .background(Color.placeholder, in: Circle())
+                        .frame(width: Touch.minimum, height: Touch.minimum)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
             }
             Text("No default. You choose every time.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.mute)
-            ModeChooser().padding(.top, 4)
+                .foregroundStyle(Color.textSecondary)
+            ModeChooser().padding(.top, Space.xs)
+            Button("At a table? Scan its QR code", systemImage: "qrcode.viewfinder") {
+                model.showModeSheet = false
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.45))
+                    model.showTableScan = true
+                }
+            }
+            .buttonStyle(GhostButtonStyle())
         }
         .padding(20)
-        .presentationDetents([.height(270), .medium])
+        .presentationDetents([.height(320), .medium])
         .presentationDragIndicator(.visible)
-        .presentationBackground(.white)
+        .presentationBackground(Color.surface)
     }
 }

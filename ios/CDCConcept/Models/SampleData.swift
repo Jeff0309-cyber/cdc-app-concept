@@ -111,6 +111,79 @@ enum SampleData {
         Pick(itemID: "d3", reason: "Trial price this week", isPersonal: false),
     ]
 
+    // MARK: - Nutrition (sample values)
+
+    /// Sample nutrition and allergens, so the dish page and diet filters can be shown.
+    /// These are estimates for the demo, not Café de Coral's published figures.
+    static let nutrition: [String: Nutrition] = [
+        "p1": Nutrition(kcal: 980, contains: [.pork, .dairy, .egg, .gluten]),
+        "p2": Nutrition(kcal: 920, contains: [.beef, .pork, .dairy, .gluten]),
+        "p3": Nutrition(kcal: 890, contains: [.seafood, .chicken, .dairy, .soy, .gluten]),
+        "p4": Nutrition(kcal: 760, contains: [.chicken, .soy]),
+        "p10": Nutrition(kcal: 820, contains: [.chicken, .peanut, .soy, .pork], isSpicy: true),
+        "p5": Nutrition(kcal: 850, contains: [.beef, .gluten], isSpicy: true),
+        "p6": Nutrition(kcal: 830, contains: [.chicken, .gluten], isSpicy: true),
+        "p7": Nutrition(kcal: 900, contains: [.pork, .soy]),
+        "p8": Nutrition(kcal: 780, contains: [.pork, .soy]),
+        "p9": Nutrition(kcal: 480, contains: [.chicken, .egg]),
+        "d1": Nutrition(kcal: 150, contains: [.dairy], isVegetarian: true),
+        "d2": Nutrition(kcal: 120, isVegetarian: true),
+        "d3": Nutrition(kcal: 140, isVegetarian: true),
+        "d4": Nutrition(kcal: 320, contains: [.dairy], isVegetarian: true),
+        "s1": Nutrition(kcal: 220, contains: [.egg, .dairy, .gluten], isVegetarian: true),
+    ]
+
+    // MARK: - Kitchen capacity (made up for the demo)
+
+    /// Dishes a kitchen can finish in one 5-minute slot.
+    static let slotCapacity = 24
+
+    /// The lunch rush the demo shows: 12:30 to 13:15 in 5-minute slots.
+    static let lunchSlots = Array(stride(from: 12 * 60 + 30, through: 13 * 60 + 15, by: 5))
+    static let tomorrowSlots = [8 * 60, 8 * 60 + 30, 12 * 60, 12 * 60 + 30, 13 * 60, 18 * 60 + 30, 19 * 60]
+
+    /// Dishes already booked in each slot. 12:30 is full at the busiest branches, then it eases off.
+    static func slots(at branch: Branch, day: SlotDay) -> [KitchenSlot] {
+        switch day {
+        case .today:
+            let rush = [24, 23, 19, 16, 13, 11, 9, 7, 6, 4]
+            let ease = branch.id == "csw" ? 0 : branch.isBusy ? -1 : stableHash(branch.id) % 9
+            return zip(lunchSlots, rush).map { minutes, booked in
+                KitchenSlot(day: .today, minutes: minutes, booked: min(slotCapacity, max(0, booked - ease)),
+                            capacity: slotCapacity)
+            }
+        case .tomorrow:
+            return tomorrowSlots.enumerated().map { index, minutes in
+                KitchenSlot(day: .tomorrow, minutes: minutes, booked: [2, 3, 6, 8, 5, 4, 2][index], capacity: slotCapacity)
+            }
+        }
+    }
+
+    /// A small, stable number per branch, so each one has its own rush.
+    private static func stableHash(_ text: String) -> Int {
+        text.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 9973 }
+    }
+
+    /// Orders from the counter and delivery partners, for the kitchen screen.
+    static let kitchenTickets: [KitchenTicket] = [
+        KitchenTicket(id: "C-418", channel: .counter, promised: 12 * 60 + 30, items: "焗豬扒飯 ×2 · 熱奶茶 ×2"),
+        KitchenTicket(id: "A131", channel: .app, promised: 12 * 60 + 30, items: "海南雞 ×1 · 凍檸檬茶 ×1"),
+        KitchenTicket(id: "D-77", channel: .delivery, promised: 12 * 60 + 35, items: "咖喱牛筋腩飯 ×3"),
+        KitchenTicket(id: "C-419", channel: .counter, promised: 12 * 60 + 35, items: "煲仔飯 ×1"),
+        KitchenTicket(id: "A132", channel: .app, promised: 12 * 60 + 40, items: "雞胸甜薯 ×1 · 椰青咖啡 ×1"),
+        KitchenTicket(id: "D-78", channel: .delivery, promised: 12 * 60 + 45, items: "豬骨湯豚肉鍋 ×2"),
+    ]
+
+    // MARK: - Group lunch (made up for the demo)
+
+    /// Colleagues who join the organiser's group lunch link, and what they pick.
+    static let groupColleagues: [GroupLine] = [
+        GroupLine(name: "Cherry", itemID: "p4", paid: true, paidWith: "Apple Pay"),
+        GroupLine(name: "Kelvin", itemID: "p5", paid: true, paidWith: "Octopus"),
+        GroupLine(name: "Mandy", itemID: "p9", paid: false),
+        GroupLine(name: "Alex", itemID: "p10", paid: false),
+    ]
+
     /// A reward the member bought with points. It isn't a marketing discount, so every member can hold one.
     static let pointsCoupon = Coupon(id: "c1", title: "$5 off any lunch set", detail: "Bought with 200 points · spend $50+",
                                      value: 5, minimumSpend: 50)
@@ -332,7 +405,7 @@ enum SampleData {
                   demo: .wallet),
         ReviewFix(id: "r12", stars: 0, source: "Review",
                   quote: "Ordering is unstable for half an hour at lunch",
-                  fix: "Pickup slots spread the 12:30 rush (quieter times are labelled), and the menu is kept on the phone.",
+                  fix: "Each 5-minute slot has a kitchen limit. A full slot can't be booked: checkout offers a later slot or a quieter branch nearby.",
                   demo: .checkout),
         ReviewFix(id: "r13", stars: 1, source: "App Store",
                   quote: "Worst registration process ever: asks for too much personal info",
@@ -353,6 +426,35 @@ enum SampleData {
     ]
 
     /// The deck's three AI solutions, as features you can open in the app.
+    /// The App 2.0 plan's new functions, each with a screen to show in the fix map.
+    static let planFeatures: [SolutionFeature] = [
+        SolutionFeature(id: "n1", tag: "2.0", title: "Capacity-aware ordering",
+                        detail: "Each branch has dishes per 5-minute slot. When 12:30 is full, checkout offers 12:45 or a quieter branch before payment, and offers pause in nearly-full slots.",
+                        demo: .capacity),
+        SolutionFeature(id: "n2", tag: "2.0", title: "Order for tomorrow",
+                        detail: "Pick a slot tomorrow. The kitchen starts it so it's ready at pickup.", demo: .tomorrow),
+        SolutionFeature(id: "n3", tag: "2.0", title: "Group lunch",
+                        detail: "Share one link. Colleagues each pick a dish and pay their own way, or a company account pays with one receipt. One ticket, one pickup slot.",
+                        demo: .group),
+        SolutionFeature(id: "n4", tag: "2.0", title: "Chat ordering",
+                        detail: "\"Something spicy under $65\" becomes real menu items in the same cart. You always confirm a normal summary, and prices come from the menu.",
+                        demo: .chat),
+        SolutionFeature(id: "n5", tag: "2.0", title: "Dish page and diet filters",
+                        detail: "A customiser for the set's drink and sweetness, sample nutrition and allergens, and spicy, vegetarian, no-pork, no-beef, no-seafood and under-600-kcal filters.",
+                        demo: .dish),
+        SolutionFeature(id: "n6", tag: "2.0", title: "Dine-in at the table",
+                        detail: "Scan the table's QR code, order and pay from your seat, then collect when your number is called.",
+                        demo: .table),
+        SolutionFeature(id: "n7", tag: "2.0", title: "Problem with my order",
+                        detail: "Remake or refund in two taps, sent straight to the branch. No email form.", demo: .problem),
+        SolutionFeature(id: "n8", tag: "2.0", title: "Kitchen screen",
+                        detail: "One queue for app, counter and delivery orders, sorted by promised time, with each slot's capacity.",
+                        demo: .kitchen),
+        SolutionFeature(id: "n9", tag: "2.0", title: "Lunch-rush outage",
+                        detail: "Club 100 and messages go down; ordering keeps working. Points wait and arrive later, and every order has a unique key so it's never charged twice.",
+                        demo: .outage),
+    ]
+
     static let solutions: [SolutionFeature] = [
         SolutionFeature(id: "s1a", tag: "S1", title: "Behaviour engine",
                         detail: "Records every order and works out each member's segment from how often they visit and how much their order varies.",

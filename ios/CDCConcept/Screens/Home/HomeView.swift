@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Home, Starbucks-style: rewards first and your usual one tap away. At most five blocks:
+/// live order (when there is one), Club 100, store bar, the behaviour engine's card, then one row
+/// of drops and offers. "You said, we fixed" sits at the bottom as one slim card.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
 
@@ -7,43 +10,36 @@ struct HomeView: View {
         let plan = model.plan
         let messages = model.inbox.thisWeek.count
         ScrollView {
-            VStack(spacing: 16) {
-                if model.showFixTags {
-                    PitchStrip()
-                }
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: Space.l) {
                 if let order = model.activeOrder {
                     LiveOrderCard(order: order)
                 }
-                // The engine's decision leads. Dine-in or takeaway is still asked before any order goes through.
+                VStack(spacing: Space.s) {
+                    clubCard
+                    StoreBar(branch: model.branch, readyText: readyText, isBusy: model.branch.isBusy) {
+                        model.push(.branch)
+                    }
+                }
                 if let plan {
                     PlanCard(plan: plan)
                         .id("\(model.customerID)-\(model.dayOffset)")
                 } else {
                     NoPlanCard()
                 }
-                modeCard
-                if plan?.lead != .drops {
-                    dropCard
-                }
-                picks(personal: plan != nil)
+                dropsAndOffers(leadIsDrops: plan?.lead == .drops)
                 fixedLink
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 4)
-            .padding(.bottom, 28)
+            .padding(.horizontal, Space.m)
+            .padding(.top, Space.s)
+            .padding(.bottom, 96)  // room for the floating order button
         }
         .screenBackground()
-        .navigationTitle(AppModel.greeting())
+        .navigationTitle(title)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { model.showFixMap = true } label: {
-                    Image(systemName: "checklist")
-                }
-                .accessibilityLabel("Review fix map")
+            ToolbarItem(placement: .topBarLeading) {
+                PitchMenu()
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { model.push(.inbox) } label: {
                     Image(systemName: messages > 0 ? "envelope.badge" : "envelope")
                 }
@@ -52,161 +48,189 @@ struct HomeView: View {
         }
     }
 
-    private var subtitle: String {
-        guard model.isSignedIn else { return "Guest · your orders are saved on this phone" }
-        return "\(model.customer.name) · Club 100 · \(model.points.formatted()) pts"
+    private var title: String {
+        model.isSignedIn ? "\(AppModel.greeting()), \(model.customer.name)" : AppModel.greeting()
     }
 
-    private var modeCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("How are you eating today?").font(Theme.heading(.title3))
-            ModeChooser()
-            Button { model.push(.branch) } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "mappin.and.ellipse")
-                    Text("\(model.branch.zh) · \(model.branch.area)").lineLimit(1)
+    private var readyText: String {
+        if let table = model.tableNumber { return "Table \(table) · dine-in · collect when called" }
+        let wait = "Ready in about \(model.branch.waitMinutes) min"
+        return model.branch.isBusy ? "Busy now · \(wait.lowercased())" : wait
+    }
+
+    @ViewBuilder private var clubCard: some View {
+        if !model.isSignedIn {
+            Button { model.push(.signIn) } label: {
+                HStack(spacing: Space.s) {
+                    Image(systemName: "star.circle.fill").font(.title2).foregroundStyle(Color.rewards)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Join Club 100").font(Theme.heading()).foregroundStyle(Color.textPrimary)
+                        Text("Points on every order, with just your phone number")
+                            .font(.footnote)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
+                }
+                .padding(Space.m)
+                .background(Color.rewardsSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            }
+            .buttonStyle(PressScale())
+        } else if model.simulateOutage {
+            // Club 100 is down: the same shape as the card, filled in when it's back.
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack {
+                    Label("Club 100", systemImage: "star.circle.fill").font(Theme.heading())
                     Spacer()
-                    Text("~\(model.branch.waitMinutes) min").fontWeight(.bold).foregroundStyle(Theme.green)
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.mute)
+                    PlaceholderBlock(height: 18, width: 90)
                 }
-                .font(.subheadline)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Theme.cream, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(Rectangle())
+                PlaceholderBlock(height: 8)
+                Text("Points are catching up. Your orders still go through.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
             }
-            .buttonStyle(.plain)
+            .padding(Space.m)
+            .background(Color.rewardsSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .accessibilityElement(children: .combine)
+        } else {
+            RewardsCard(points: model.points, nextRewardAt: model.nextRewardAt, nextReward: model.nextRewardName) {
+                model.push(.wallet)
+            }
         }
-        .card()
-        .fixTag("FIX · Dine-in or takeaway asked first, no default")
     }
 
-    private var dropCard: some View {
-        Button { model.tab = .drops } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Eyebrow("NEWSTALGIA DROP #1 · SINCE 1968", color: Theme.yellowSoft)
-                Text("1968 Baked Pork Chop Rice").font(Theme.title(.title3))
-                HStack(spacing: 4) {
-                    Text("復刻1968焗豬扒飯 · drops in")
-                    DropCountdown().fontWeight(.bold)
-                }
-                .font(.caption)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(LinearGradient(colors: [Theme.brown, Color(hex: 0x8A4615)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .solutionTag("S3 · Newstalgia drop")
-    }
-
-    private func picks(personal: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(personal ? "Picked for you" : "Popular this week")
-                .font(Theme.heading(.title3))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .solutionTag("S1 · Picks from your own orders, each with a reason", radius: 8, active: personal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(model.picks) { pick in
-                        PickCard(pick: pick)
+    /// One row: the drop and an offer. The member's segment decides which leads.
+    private func dropsAndOffers(leadIsDrops: Bool) -> some View {
+        HStack(alignment: .top, spacing: Space.s) {
+            if !leadIsDrops {
+                Button { model.tab = .drops } label: {
+                    MiniCard(eyebrow: "Newstalgia drop", title: "1968 Baked Pork Chop Rice", retro: true) {
+                        HStack(spacing: 3) {
+                            Text("In")
+                            DropCountdown().fontWeight(.semibold)
+                        }
                     }
                 }
-                .padding(.horizontal, Theme.gutter)
-                .padding(.vertical, 2)
+                .buttonStyle(PressScale())
+                .solutionTag("S3 · Newstalgia drops: a heritage rivals can't copy")
             }
-            .padding(.horizontal, -Theme.gutter)
+            Button { model.isSignedIn ? model.push(.wallet) : model.push(.signIn) } label: {
+                MiniCard(eyebrow: "Offer for you", title: offerTitle, retro: false) {
+                    Text(model.isSignedIn ? "In your wallet" : "Sign in to see offers")
+                }
+            }
+            .buttonStyle(PressScale())
+            if leadIsDrops {
+                Button { model.open(.menu); model.startGroupLunch() } label: {
+                    MiniCard(eyebrow: "New", title: "Group lunch", retro: false) {
+                        Text("One link, one ticket")
+                    }
+                }
+                .buttonStyle(PressScale())
+            }
         }
+    }
+
+    private var offerTitle: String {
+        guard model.isSignedIn else { return "Member offers" }
+        return model.walletCoupons.last?.title ?? "Nothing new this week"
     }
 
     private var fixedLink: some View {
         NavigationLink(value: Route.fixed) {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(Theme.green)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("You said, we fixed").font(.subheadline.weight(.bold))
-                    Text("\(SampleData.reviews.count) app-review complaints, solved").font(.caption).foregroundStyle(Theme.mute)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Theme.mute)
+            HStack(spacing: Space.s) {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.success)
+                Text("You said, we fixed · \(SampleData.reviews.count) app reviews answered")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textSecondary)
             }
-            .card()
+            .frame(minHeight: Touch.minimum)
+            .brandCard(padding: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .solutionTag("S2 · The feedback loop, made visible")
     }
 }
 
-// MARK: - Pitch strip
+/// A half-width card in the drops and offers row.
+private struct MiniCard<Detail: View>: View {
+    let eyebrow: String
+    let title: String
+    let retro: Bool
+    @ViewBuilder var detail: () -> Detail
 
-/// Shown with the pitch tags: switch sample customer and move time on, without leaving Home.
-struct PitchStrip: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Eyebrow(eyebrow)
+            Text(title)
+                .font(retro ? Theme.retro(.headline) : Theme.heading())
+                .foregroundStyle(Color.textPrimary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2, reservesSpace: true)
+            detail()
+                .font(.caption)
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+        }
+        .brandCard(padding: 14)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Pitch menu
+
+/// The pitch tools in one small pill, so Home looks like a real app until a judge asks.
+struct PitchMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Eyebrow("PITCH DEMO · BEHAVIOUR ENGINE", color: Theme.mute)
-                Spacer()
+        @Bindable var model = model
+        Menu {
+            Section("Sample customer") {
+                ForEach(SampleData.customers) { customer in
+                    Button { model.switchCustomer(customer.id) } label: {
+                        if customer.id == model.customerID {
+                            Label("\(customer.name) · \(model.segmentLabel(for: customer.id))", systemImage: "checkmark")
+                        } else {
+                            Text("\(customer.name) · \(model.segmentLabel(for: customer.id))")
+                        }
+                    }
+                }
+            }
+            Section("Time") {
+                Button("Move on 2 weeks", systemImage: "forward.fill") { model.skipTwoWeeks() }
                 if model.dayOffset > 0 {
-                    Text("+\(model.dayOffset) days")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Theme.warn)
+                    Button("Back to today", systemImage: "arrow.uturn.backward") { model.backToToday() }
                 }
             }
-            HStack(spacing: 8) {
-                Menu {
-                    Section("Sample customers") {
-                        ForEach(SampleData.customers) { customer in
-                            Button { model.switchCustomer(customer.id) } label: {
-                                if customer.id == model.customerID {
-                                    Label("\(customer.name) · \(model.segmentLabel(for: customer.id))", systemImage: "checkmark")
-                                } else {
-                                    Text("\(customer.name) · \(model.segmentLabel(for: customer.id))")
-                                }
-                            }
-                        }
-                    }
-                    Section {
-                        Button("Move on 2 weeks", systemImage: "forward.fill") { model.skipTwoWeeks() }
-                        if model.dayOffset > 0 {
-                            Button("Back to today", systemImage: "arrow.uturn.backward") { model.backToToday() }
-                        }
-                        Button("Open the behaviour engine", systemImage: "gearshape.2") { model.push(.engine) }
-                        Button("Reset demo data", systemImage: "arrow.counterclockwise", role: .destructive) { model.resetDemo() }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle").font(.title3)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(model.customer.name).font(.subheadline.weight(.bold))
-                            Text(model.segmentLabel(for: model.customerID))
-                                .font(.caption)
-                                .foregroundStyle(Theme.mute)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 2)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line))
-                }
-                .accessibilityLabel("Sample customer: \(model.customer.name), \(model.segmentLabel(for: model.customerID))")
-                Button { model.skipTwoWeeks() } label: {
-                    Label("2 weeks", systemImage: "forward.fill")
-                }
-                .buttonStyle(SmallButtonStyle())
-                .accessibilityLabel("Move on 2 weeks")
+            Section("Show") {
+                Toggle("Show fixes (r1, S1 dots)", isOn: $model.showFixTags)
+                Button("Review → fix map", systemImage: "checklist") { model.showFixMap = true }
+                Button("Behaviour engine", systemImage: "gearshape.2") { model.push(.engine) }
+                Button("Kitchen screen", systemImage: "frying.pan") { model.push(.kitchen) }
             }
+            Section("Simulate") {
+                Toggle("Payment hangs next time", isOn: $model.simulatePaymentHang)
+                Toggle("Lunch-rush outage", isOn: model.outageBinding)
+                Button("Scan a table QR", systemImage: "qrcode.viewfinder") { model.showTableScan = true }
+            }
+            Button("Reset demo data", systemImage: "arrow.counterclockwise", role: .destructive) { model.resetDemo() }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "slider.horizontal.3")
+                Text(model.dayOffset > 0 ? "Pitch · +\(model.dayOffset)d" : "Pitch")
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.brandPrimary)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 28)
+            .overlay(Capsule().strokeBorder(Color.brandPrimary.opacity(0.5), lineWidth: 1))
         }
-        .padding(10)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(Color(hex: 0xC9B9A0), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .accessibilityLabel("Pitch demo menu. Customer: \(model.customer.name), \(model.segmentLabel(for: model.customerID))")
     }
 }
 
@@ -219,7 +243,7 @@ struct PlanCard: View {
     @State private var showWhy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             switch plan.lead {
             case .streak: streak
             case .firstTaste: firstTaste
@@ -230,14 +254,14 @@ struct PlanCard: View {
             DisclosureGroup("Why am I seeing this?", isExpanded: $showWhy) {
                 Text(plan.why)
                     .font(.footnote)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)
             }
             .font(.footnote.weight(.semibold))
-            .tint(Theme.brownSoft)
+            .tint(.brandPrimary)
         }
-        .card()
+        .brandCard()
         .solutionTag(plan.pitchTag)
     }
 
@@ -249,37 +273,40 @@ struct PlanCard: View {
     @ViewBuilder private var streak: some View {
         let weeks = plan.profile.streakWeeks
         let next = plan.profile.nextStreakMilestone
-        Eyebrow("REGULAR · THANKS FOR COMING BACK")
+        Eyebrow("Regular · thanks for coming back")
         HStack(spacing: 12) {
             Text("\(weeks)")
                 .font(Theme.title(.title3))
-                .foregroundStyle(Theme.brown)
+                .foregroundStyle(Color.brandPrimary)
                 .frame(width: 46, height: 46)
-                .background(Theme.yellow, in: Circle())
+                .background(Color.brandSoft, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(weeks > 0 ? "\(Phrase.weeks(weeks)) in a row" : "Good to see you again")
-                    .font(.subheadline.weight(.bold))
-                Text("\(Phrase.weeks(next - weeks)) more to your \(next)-week badge")
-                    .font(.caption)
-                    .foregroundStyle(Theme.mute)
+                    .font(Theme.heading())
+                Text("\(Phrase.weeks(next - weeks)) more to your \(next)-week badge. Miss one week and it's kept.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
             }
         }
-        ProgressView(value: Double(weeks), total: Double(next)).tint(Theme.yellow)
+        ProgressBar(value: Double(weeks), total: Double(next), fill: .brandPrimary)
         if let usual = usualItem {
-            Button("Order my usual · \(usual.name)") { model.orderUsual() }
+            Text("Your usual: \(usual.name) · \(Money.format(usual.price))")
+                .font(.footnote)
+                .foregroundStyle(Color.textSecondary)
+            Button("Order my usual") { model.orderUsual() }
                 .buttonStyle(PrimaryButtonStyle())
         }
     }
 
     // Curious Regular: first access to new dishes.
     @ViewBuilder private var firstTaste: some View {
-        Eyebrow("FIRST TASTE · BEFORE EVERYONE ELSE")
+        Eyebrow("First taste · before everyone else")
         Text(plan.dishes.isEmpty ? "You've tried everything new" : "New dishes you haven't tried")
             .font(Theme.heading(.title3))
         if plan.dishes.isEmpty {
             Text("You'll hear first when the next new dish arrives.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
         }
         ForEach(plan.dishes) { dish in
             DishRow(item: dish)
@@ -287,7 +314,7 @@ struct PlanCard: View {
         if let offer = plan.offers.first, let dishID = offer.itemID {
             Label("\(offer.title) on \(model.item(dishID).name) is in your wallet", systemImage: "ticket")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Color.success)
         }
     }
 
@@ -298,16 +325,17 @@ struct PlanCard: View {
         Eyebrow(usualEyebrow(profile))
         if let item = usualItem {
             HStack(spacing: 12) {
-                ItemTile(item: item)
+                ItemTile(item: item, size: 64)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(.subheadline.weight(.bold))
+                    Text(item.name).font(Theme.heading())
                     Text(lines.map { model.item($0.itemID).zh }.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
                 }
                 Spacer(minLength: 0)
                 Text(Money.format(lines.reduce(0.0) { $0 + model.item($1.itemID).price * Double($1.quantity) }))
                     .font(Theme.heading())
+                    .monospacedDigit()
             }
         }
         Button("Order again · 1 tap") { model.orderUsual() }
@@ -315,27 +343,27 @@ struct PlanCard: View {
     }
 
     private func usualEyebrow(_ profile: BehaviourProfile) -> String {
-        guard let minute = profile.usualMinuteOfDay else { return "YOUR USUAL" }
+        guard let minute = profile.usualMinuteOfDay else { return "Your usual" }
         if let day = profile.usualWeekday {
-            return "YOUR USUAL · \(Phrase.weekdayPlural(day).uppercased()) AROUND \(Phrase.time(minute))"
+            return "Your usual · \(Phrase.weekdayPlural(day)) around \(Phrase.time(minute))"
         }
-        return "YOUR USUAL · AROUND \(Phrase.time(minute))"
+        return "Your usual · around \(Phrase.time(minute))"
     }
 
     // Occasional Explorer: limited drops first.
     @ViewBuilder private var drops: some View {
-        Eyebrow("LIMITED DROP · EXPLORERS FIRST")
-        Text("1968 Baked Pork Chop Rice").font(Theme.title(.title3))
+        Eyebrow("Limited drop · explorers first")
+        Text("1968 Baked Pork Chop Rice").font(Theme.retro(.title2))
         HStack(spacing: 4) {
             Text("Drops Sat 11:00 ·")
-            DropCountdown().fontWeight(.bold)
+            DropCountdown().fontWeight(.semibold)
         }
         .font(.footnote)
-        .foregroundStyle(Theme.brownSoft)
+        .foregroundStyle(Color.brandPrimary)
         Text("You can reserve one before it opens to everyone. 150 per store per day.")
             .font(.subheadline)
-            .foregroundStyle(Theme.mute)
-        HStack(spacing: 10) {
+            .foregroundStyle(Color.textSecondary)
+        HStack(spacing: Space.s) {
             Button(model.reservedDrop ? "✓ Reserved" : "Reserve one") { model.toggleReservation() }
                 .buttonStyle(PrimaryButtonStyle())
             Button("All drops") { model.tab = .drops }
@@ -347,28 +375,28 @@ struct PlanCard: View {
     @ViewBuilder private func winBack(_ step: Int) -> some View {
         switch step {
         case 1:
-            Eyebrow("NEW SINCE YOUR LAST VISIT")
+            Eyebrow("New since your last visit")
             Text("Something new we think you'll like").font(Theme.heading(.title3))
             if let dish = plan.winBackDish {
                 DishRow(item: dish)
             }
-            NoteRow(systemImage: "tag.slash", text: "No coupon. Just something new.", tint: Theme.mute)
+            NoteRow(systemImage: "tag.slash", text: "No coupon. Just something new.", tint: .textSecondary)
         case 2:
-            Eyebrow("ON US")
+            Eyebrow("On us")
             Text("A free drink upgrade").font(Theme.heading(.title3))
             Text("It's in your wallet for your next order over $40.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
             if let offer = plan.offers.first {
                 Button("Order with my free upgrade") { model.useOffer(offer.id) }
                     .buttonStyle(PrimaryButtonStyle())
             }
         default:
-            Eyebrow("WELCOME BACK")
+            Eyebrow("Welcome back")
             Text("$8 off your next order").font(Theme.heading(.title3))
-            Text("It's in your wallet for any order over $40.")
+            Text("It's in your wallet for any order over $40, in any slot that isn't nearly full.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.mute)
+                .foregroundStyle(Color.textSecondary)
             if let offer = plan.offers.first {
                 Button("Use $8 off") { model.useOffer(offer.id) }
                     .buttonStyle(PrimaryButtonStyle())
@@ -383,37 +411,37 @@ struct NoPlanCard: View {
 
     var body: some View {
         if !model.isSignedIn {
-            VStack(alignment: .leading, spacing: 8) {
-                Eyebrow("CLUB 100")
-                Text("Sign in for your usual order and member offers").font(Theme.heading(.title3))
+            VStack(alignment: .leading, spacing: Space.s) {
+                Eyebrow("Order as a guest")
+                Text("Pick a dish, pay, and collect").font(Theme.heading(.title3))
                 Text("Guest orders stay saved on this phone, and they're never used to personalise anything.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
-                Button("Sign in") { model.push(.signIn) }
+                    .foregroundStyle(Color.textSecondary)
+                Button("Start an order") { model.startOrder() }
                     .buttonStyle(PrimaryButtonStyle())
             }
-            .card()
+            .brandCard()
         } else if !model.settings.personalisedPicks {
-            VStack(alignment: .leading, spacing: 8) {
-                Eyebrow("PERSONALISATION IS OFF")
+            VStack(alignment: .leading, spacing: Space.s) {
+                Eyebrow("Personalisation is off")
                 Text("Home looks the same for everyone").font(Theme.heading(.title3))
                 Text("Nothing here is based on your orders. They're still saved in Orders.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
                 Button("Change in Privacy") { model.push(.privacy) }
                     .buttonStyle(SecondaryButtonStyle())
             }
-            .card()
+            .brandCard()
             .solutionTag("S1 · Switched off means off")
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Eyebrow("GETTING TO KNOW YOU")
+            VStack(alignment: .leading, spacing: Space.s) {
+                Eyebrow("Getting to know you")
                 Text("Home fits how you order after 3 visits").font(Theme.heading(.title3))
-                Text("Until then, here's what's popular.")
+                Text("Until then, the Order tab shows what's popular.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
             }
-            .card()
+            .brandCard()
         }
     }
 }
@@ -422,84 +450,63 @@ struct NoPlanCard: View {
 
 /// A dish with its price, stock and an add button.
 struct DishRow: View {
+    @Environment(AppModel.self) private var model
     let item: MenuItem
 
     var body: some View {
         HStack(spacing: 12) {
-            ItemTile(item: item, size: 48)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.subheadline.weight(.bold))
-                Text(item.zh).font(.caption).foregroundStyle(Theme.mute)
-                HStack(spacing: 6) {
-                    Text(Money.format(item.price)).font(.subheadline.weight(.bold))
-                    if item.isNew {
-                        Pill(text: "New")
+            Button { model.push(.dish(item.id)) } label: {
+                HStack(spacing: 12) {
+                    ItemTile(item: item, size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).font(Theme.heading(.subheadline)).foregroundStyle(Color.textPrimary)
+                        Text(item.zh).font(.caption).foregroundStyle(Color.textSecondary)
+                        HStack(spacing: 6) {
+                            Text(Money.format(item.price)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            if item.isNew {
+                                Pill(text: "New")
+                            }
+                            if let left = item.stockLimit {
+                                Pill(text: "Only \(left) left", tone: .warn)
+                            }
+                        }
                     }
-                    if let left = item.stockLimit {
-                        Pill(text: "Only \(left) left", tone: .warn)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
             QuantityControl(itemID: item.id)
         }
     }
 }
 
+/// The order being made right now, pinned to the top of Home (fix r3).
 struct LiveOrderCard: View {
     @Environment(AppModel.self) private var model
     let order: Order
 
     var body: some View {
         Button { model.push(.order(order.id)) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Eyebrow(order.stageTitle.uppercased(), color: Theme.green)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(order.id).font(Theme.title())
-                        Text("\(model.branch(order.branchID).zh) · \(order.mode.title)").font(.caption).foregroundStyle(Theme.mute)
-                    }
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(alignment: .firstTextBaseline) {
+                    Eyebrow(order.stageTitle, color: .success)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Theme.mute)
-            }
-            .card()
-        }
-        .buttonStyle(.plain)
-        .fixTag("FIX · Live order pinned to Home")
-    }
-}
-
-struct PickCard: View {
-    @Environment(AppModel.self) private var model
-    let pick: Pick
-
-    var body: some View {
-        let item = model.item(pick.itemID)
-        VStack(alignment: .leading, spacing: 6) {
-            ItemTile(item: item, size: 84, stretches: true)
-            Text(item.name)
-                .font(.footnote.weight(.bold))
-                .lineLimit(2, reservesSpace: true)
-            Group {
-                if pick.isPersonal {
-                    Label(pick.reason, systemImage: "sparkles")
-                } else {
-                    Text(pick.reason)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(order.id).font(Theme.title()).foregroundStyle(Color.textPrimary)
+                    Text("\(model.branch(order.branchID).zh) · \(order.tableNumber.map { "Table \($0)" } ?? order.mode.title)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                if !order.isScheduled {
+                    ProgressBar(value: Double(order.stage + 1), total: 3, fill: .brandAction)
                 }
             }
-            .font(.caption2)
-            .foregroundStyle(pick.isPersonal ? Theme.brownSoft : Theme.mute)
-            .lineLimit(2, reservesSpace: true)
-            HStack {
-                Text(Money.format(item.price)).font(.subheadline.weight(.bold))
-                Spacer(minLength: 4)
-                QuantityControl(itemID: item.id)
-            }
+            .brandCard()
         }
-        .padding(10)
-        .frame(width: 164)
-        .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+        .buttonStyle(PressScale())
+        .fixTag("r3 · Your live order is pinned to Home")
     }
 }

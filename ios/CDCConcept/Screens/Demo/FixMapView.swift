@@ -10,13 +10,14 @@ struct FixMapView: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle("Show fix tags and pitch controls", isOn: model.binding(\.showFixTags))
-                    Toggle("Simulate a payment hang", isOn: model.binding(\.simulatePaymentHang))
+                    Toggle("Show fixes (r1, S1 dots)", isOn: model.binding(\.showFixTags))
+                    Toggle("Payment hangs next time", isOn: model.binding(\.simulatePaymentHang))
+                    Toggle("Lunch-rush outage", isOn: model.outageBinding)
                     Toggle("Easy Mode", isOn: model.binding(\.easyMode))
                 } header: {
                     Text("Demo controls")
                 } footer: {
-                    Text("Red tags answer App Store complaints. Green tags are parts of our three AI solutions.")
+                    Text("Red dots answer App Store complaints (r1 to r16). Green dots are parts of our three AI solutions (S1 to S3). Tap a dot for its explanation.")
                 }
 
                 Section {
@@ -60,6 +61,19 @@ struct FixMapView: View {
                 }
 
                 Section {
+                    ForEach(SampleData.planFeatures) { feature in
+                        Button { model.show(feature.demo) } label: {
+                            SolutionRow(feature: feature)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("App 2.0 plan: new functions")
+                } footer: {
+                    Text("From the Starbucks-style redesign plan: functions Starbucks doesn't have yet, or does worse.")
+                }
+
+                Section {
                     Button("Reset demo data", systemImage: "arrow.counterclockwise", role: .destructive) {
                         model.resetDemo()
                     }
@@ -70,10 +84,10 @@ struct FixMapView: View {
                 Section {
                     Text("Student concept for the “Gateway to Tomorrow” case competition. Not an official Café de Coral product. Menu items and prices come from the current app (November 2026). Customers, orders, stock and wait times are simulated.")
                         .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                 }
             }
-            .tint(Theme.green)
+            .tint(.pitchSolution)
             .navigationTitle("Review → fix map")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -97,11 +111,11 @@ private struct CustomerOption: View {
                     Text(customer.name).font(.subheadline.weight(.bold))
                     Pill(text: label, tone: label.hasPrefix("Drifting") ? .warn : .neutral)
                 }
-                Text(customer.story).font(.caption).foregroundStyle(Theme.mute)
+                Text(customer.story).font(.caption).foregroundStyle(Color.textSecondary)
             }
             Spacer(minLength: 0)
             if isSelected {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
             }
         }
         .padding(.vertical, 2)
@@ -118,14 +132,14 @@ private struct ReviewFixRow: View {
             HStack(spacing: 6) {
                 if review.stars > 0 {
                     Text(String(repeating: "★", count: review.stars) + String(repeating: "☆", count: 5 - review.stars))
-                        .foregroundStyle(Color(hex: 0xE0A100))
+                        .foregroundStyle(Color.warning)
                 }
-                Text("\(review.id.uppercased()) · \(review.source)").foregroundStyle(Theme.mute)
+                Text("\(review.id.uppercased()) · \(review.source)").foregroundStyle(Color.textSecondary)
             }
             .font(.caption)
             Text("“\(review.quote)”").font(.subheadline).italic()
-            Text("→ \(review.fix)").font(.footnote).foregroundStyle(Theme.green)
-            Text("Show me ›").font(.footnote.weight(.bold)).foregroundStyle(Theme.brownSoft)
+            Text("→ \(review.fix)").font(.footnote).foregroundStyle(Color.success)
+            Text("Show me ›").font(.footnote.weight(.bold)).foregroundStyle(Color.brandPrimary)
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,15 +154,15 @@ private struct SolutionRow: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(feature.tag)
-                    .font(.caption2.weight(.heavy))
-                    .foregroundStyle(.white)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.onPitch)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Theme.green, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .background(feature.tag == "2.0" ? Color.brandPrimary : Color.pitchSolution, in: Capsule())
                 Text(feature.title).font(.subheadline.weight(.bold))
             }
-            Text(feature.detail).font(.footnote).foregroundStyle(Theme.mute)
-            Text("Show me ›").font(.footnote.weight(.bold)).foregroundStyle(Theme.brownSoft)
+            Text(feature.detail).font(.footnote).foregroundStyle(Color.textSecondary)
+            Text("Show me ›").font(.footnote.weight(.bold)).foregroundStyle(Color.brandPrimary)
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)

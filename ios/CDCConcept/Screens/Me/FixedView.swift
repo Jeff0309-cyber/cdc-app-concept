@@ -7,22 +7,22 @@ struct FixedView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Real complaints from App Store reviews, and what we changed.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
+                    .foregroundStyle(Color.textSecondary)
                 ForEach(SampleData.reviews) { review in
                     VStack(alignment: .leading, spacing: 6) {
                         Text("“\(review.quote)”")
                             .font(.footnote)
                             .italic()
-                            .foregroundStyle(Theme.mute)
+                            .foregroundStyle(Color.textSecondary)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
                             Text(review.fix).font(.subheadline)
                         }
                     }
-                    .card()
+                    .brandCard()
                 }
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .screenBackground()
         .navigationTitle("You said, we fixed")

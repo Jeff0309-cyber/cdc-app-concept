@@ -7,7 +7,7 @@ enum DiningMode: String, Hashable, CaseIterable, Codable {
     var chinese: String { self == .dineIn ? "堂食" : "外賣自取" }
     var symbol: String { self == .dineIn ? "fork.knife" : "bag" }
     /// Brown for dine-in and orange for takeaway, so the two can't be confused at a glance.
-    var color: Color { self == .dineIn ? Theme.brown : Theme.orange }
+    var color: Color { self == .dineIn ? .dineIn : .takeaway }
 }
 
 /// The three regions Café de Coral groups its branch list by.
@@ -146,8 +146,12 @@ struct MenuItem: Identifiable, Hashable {
     /// New on the menu. Used for first access and for win-back step 1.
     var isNew = false
 
-    var color: Color { Color(hex: colorHex) }
+    var color: Color { Theme.dishColor(colorHex) }
     var isSoldOut: Bool { stock == .soldOut }
+    /// Sample nutrition and allergen data for the demo.
+    var nutrition: Nutrition? { SampleData.nutrition[id] }
+    /// The customiser's choices for this dish. Set meals come with a drink.
+    var options: [OptionGroup] { category.isMain ? OptionGroup.setMeal : category == .drinks ? OptionGroup.drink : [] }
 
     var stockLimit: Int? {
         if case .low(let left) = stock { return left }
@@ -158,7 +162,180 @@ struct MenuItem: Identifiable, Hashable {
 struct CartLine: Identifiable, Hashable, Codable {
     let itemID: String
     var quantity: Int
-    var id: String { itemID }
+    /// Choices from the dish page, e.g. "Iced lemon tea +$3" or "Less sweet". Nil means the defaults.
+    var options: [String]? = nil
+    /// Extra cost per portion from those choices.
+    var extra: Double? = nil
+
+    var id: String { ([itemID] + (options ?? [])).joined(separator: "|") }
+    var unitExtra: Double { extra ?? 0 }
+}
+
+// MARK: - Dish page
+
+/// One group of choices on the dish page, e.g. the drink that comes with a set.
+struct OptionGroup: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let choices: [Choice]
+
+    struct Choice: Identifiable, Hashable {
+        let name: String
+        var extra: Double = 0
+        var id: String { name }
+        var label: String { extra > 0 ? "\(name) +\(Money.format(extra))" : name }
+    }
+
+    static let setMeal = [
+        OptionGroup(id: "drink", title: "Drink with your set", choices: [
+            Choice(name: "Hot milk tea"), Choice(name: "Hot lemon tea"), Choice(name: "Hot coffee"),
+            Choice(name: "Iced lemon tea", extra: 3), Choice(name: "Iced milk tea", extra: 3), Choice(name: "No drink"),
+        ]),
+        OptionGroup(id: "sugar", title: "Sweetness", choices: [
+            Choice(name: "Normal"), Choice(name: "Less sweet"), Choice(name: "No sugar"),
+        ]),
+    ]
+
+    static let drink = [
+        OptionGroup(id: "sugar", title: "Sweetness", choices: [
+            Choice(name: "Normal"), Choice(name: "Less sweet"), Choice(name: "No sugar"),
+        ]),
+        OptionGroup(id: "ice", title: "Ice", choices: [
+            Choice(name: "Normal ice"), Choice(name: "Less ice"), Choice(name: "No ice"),
+        ]),
+    ]
+}
+
+/// Sample nutrition for the demo. Real values would come from Café de Coral's nutrition list.
+struct Nutrition: Hashable {
+    let kcal: Int
+    var contains: [Allergen] = []
+    var isSpicy = false
+    var isVegetarian = false
+}
+
+enum Allergen: String, CaseIterable, Hashable {
+    case pork, beef, chicken, seafood, dairy, egg, gluten, soy, peanut
+
+    var title: String { rawValue.capitalized }
+}
+
+/// The menu's dietary filters.
+enum DietFilter: String, CaseIterable, Identifiable, Hashable {
+    case spicy, vegetarian, noPork, noBeef, noSeafood, light
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .spicy: "Spicy 辣"
+        case .vegetarian: "Vegetarian 素"
+        case .noPork: "No pork"
+        case .noBeef: "No beef"
+        case .noSeafood: "No seafood"
+        case .light: "Under 600 kcal"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .spicy: "flame"
+        case .vegetarian: "leaf"
+        case .light: "bolt.heart"
+        default: "nosign"
+        }
+    }
+
+    func matches(_ item: MenuItem) -> Bool {
+        guard let n = item.nutrition else { return false }
+        switch self {
+        case .spicy: return n.isSpicy
+        case .vegetarian: return n.isVegetarian
+        case .noPork: return !n.contains.contains(.pork)
+        case .noBeef: return !n.contains.contains(.beef)
+        case .noSeafood: return !n.contains.contains(.seafood)
+        case .light: return n.kcal < 600
+        }
+    }
+}
+
+/// The Order tab's sections.
+enum MenuSection: String, CaseIterable, Identifiable {
+    case menu, new, previous, favourites
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .menu: "Menu"
+        case .new: "New"
+        case .previous: "Previous"
+        case .favourites: "Favourites"
+        }
+    }
+}
+
+// MARK: - Kitchen capacity
+
+enum SlotDay: String, Hashable, Codable, CaseIterable {
+    case today, tomorrow
+    var title: String { self == .today ? "Today" : "Tomorrow" }
+}
+
+/// One 5-minute pickup slot at a branch: how many dishes the kitchen can make, and how many are booked.
+struct KitchenSlot: Identifiable, Hashable {
+    let day: SlotDay
+    /// Minutes after midnight.
+    let minutes: Int
+    let booked: Int
+    let capacity: Int
+
+    var id: String { "\(day.rawValue)-\(minutes)" }
+    var label: String { String(format: "%d:%02d", minutes / 60, minutes % 60) }
+    var load: Double { Double(booked) / Double(capacity) }
+    var isFull: Bool { booked >= capacity }
+    /// Offers pause in slots this full, so they move people to quieter times instead of swamping the kitchen.
+    var isNearlyFull: Bool { !isFull && load >= 0.9 }
+    var isQuiet: Bool { load < 0.55 }
+
+    var note: String {
+        if isFull { return "Full" }
+        if isNearlyFull { return "Almost full" }
+        if isQuiet { return "Quiet" }
+        return "\(capacity - booked) left"
+    }
+}
+
+// MARK: - After the order
+
+enum Remedy: String, Codable, Hashable {
+    case remake, refund
+}
+
+/// "Problem with my order": what went wrong and what the customer asked for.
+struct OrderProblem: Codable, Hashable {
+    let issue: String
+    let remedy: Remedy
+    let reportedAt: Date
+}
+
+/// One ticket on the kitchen screen: app, counter and delivery orders share one queue.
+struct KitchenTicket: Identifiable, Hashable {
+    enum Channel: String { case app = "App", counter = "Counter", delivery = "Delivery" }
+    let id: String
+    let channel: Channel
+    /// Promised time, minutes after midnight.
+    let promised: Int
+    let items: String
+    var isLive = false
+    var promisedLabel: String { String(format: "%d:%02d", promised / 60, promised % 60) }
+}
+
+/// A colleague's dish in a group lunch order.
+struct GroupLine: Codable, Hashable, Identifiable {
+    let name: String
+    let itemID: String
+    var paid: Bool
+    var paidWith: String?
+    var id: String { name }
 }
 
 enum CouponStatus: Hashable {
@@ -225,14 +402,34 @@ struct Order: Identifiable, Hashable, Codable {
     var isGuest = false
     var couponID: String? = nil
     var couponTitle: String? = nil
+    /// Dine-in at a table: the number from the table's QR code.
+    var tableNumber: Int? = nil
+    /// The chosen pickup slot, e.g. "12:45". Nil means as soon as possible.
+    var pickupLabel: String? = nil
+    /// Ordered today for tomorrow. The kitchen starts it so it's ready at pickup.
+    var isForTomorrow: Bool? = nil
+    var problem: OrderProblem? = nil
+    /// The unique key the order is sent with, so a retry can never make a second order or a second charge.
+    var orderKey: String? = nil
+    /// Points wait here while Club 100 is down, then arrive.
+    var pointsPending: Bool? = nil
+    /// Extra points for no cutlery or your own container.
+    var greenerPoints: Int? = nil
+    var greenerChoices: [String]? = nil
+    /// Colleagues' dishes when this is a group lunch. `lines` holds only the organiser's own dish.
+    var groupLines: [GroupLine]? = nil
+    var companyAccount: Bool? = nil
 
     var usedCoupon: Bool { couponID != nil }
+    var isScheduled: Bool { isForTomorrow == true }
 
     var stageTitle: String {
         switch status {
-        case .awaitingPayment: "Awaiting payment"
-        case .collected: "Collected"
-        case .inProgress: ["Paid · sent to kitchen", "Cooking", "Ready for pickup"][min(max(stage, 0), 2)]
+        case .awaitingPayment: return "Awaiting payment"
+        case .collected: return "Collected"
+        case .inProgress:
+            if isScheduled { return "Scheduled for tomorrow \(pickupLabel ?? "")" }
+            return ["Paid · sent to kitchen", "Cooking", "Ready for pickup"][min(max(stage, 0), 2)]
         }
     }
 }
@@ -278,16 +475,13 @@ struct UpcomingDrop: Identifiable {
     let detail: String
 }
 
-struct PickupSlot: Identifiable {
-    let id: String
-    let time: String
-    let note: String
-}
 
 /// Where a "Show me" button in the review → fix map jumps to.
 enum DemoTarget: Hashable {
     case paymentHang, chargedNoTicket, checkout, octopus, orders, guestOrders, homeAskMode, menuAskMode
     case favourites, stock, wallet, signIn, pastOrder, home, inbox, privacy, feedback, fixed, drops
+    /// App 2.0 plan functions.
+    case capacity, tomorrow, dish, problem, table, kitchen, outage, group, chat, diet
     /// The behaviour engine screen.
     case engine
     /// Home, signed in as one of the sample customers.

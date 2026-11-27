@@ -6,81 +6,91 @@ struct WalletView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Backed up to your Club 100 account. App updates never reset your points or coupons.",
-                      systemImage: "lock.shield")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.green)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(hex: 0xEEF8F2), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Color(hex: 0xCDE9D8)))
-                    .fixTag("FIX · Backed up, so updates can't wipe it")
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(model.points.formatted()).font(.system(size: 44, weight: .black, design: .rounded))
-                    Text("pts").font(.headline)
-                }
-                .foregroundStyle(Theme.brown)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-
-                SectionLabel("Coupons")
-                if model.walletCoupons.isEmpty {
-                    Text(model.isSignedIn ? "No coupons right now." : "Sign in to see your coupons.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.mute)
-                }
-                ForEach(model.walletCoupons) { coupon in
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(coupon.title).font(.subheadline.weight(.bold))
-                            Text(coupon.detail).font(.caption).foregroundStyle(Theme.mute)
-                            Text(coupon.origin).font(.caption2.weight(.semibold)).foregroundStyle(Theme.brownSoft)
-                        }
-                        Spacer()
-                        CouponStatusPill(status: coupon.status)
+            VStack(alignment: .leading, spacing: Space.l) {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    if model.isSignedIn {
+                        ClubPanel(name: model.customer.name, points: model.points, nextRewardAt: model.nextRewardAt,
+                                  nextReward: model.nextRewardName,
+                                  footnote: model.pendingPoints > 0
+                                      ? "\(model.pendingPoints) pts are waiting for Club 100 to come back" : nil)
                     }
-                    .card()
+                    Label("Stored on your Club 100 account. App updates never reset your points or coupons.",
+                          systemImage: "lock.shield")
+                        .font(.footnote)
+                        .foregroundStyle(Color.success)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.successSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                        .fixTag("r11 · Stored on your account, so an update can't wipe it")
+                }
+
+                VStack(alignment: .leading, spacing: Space.s) {
+                    SectionHeader("Coupons")
+                    if model.walletCoupons.isEmpty {
+                        Text(model.isSignedIn ? "No coupons right now." : "Sign in to see your coupons.")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    ForEach(model.walletCoupons) { coupon in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(coupon.title).font(Theme.heading(.subheadline))
+                                Text(coupon.detail).font(.caption).foregroundStyle(Color.textSecondary)
+                                if coupon.id == SampleData.pointsCoupon.id {
+                                    PointsCostPill(points: 200)
+                                } else {
+                                    Text(coupon.origin).font(.caption2.weight(.semibold)).foregroundStyle(Color.brandPrimary)
+                                }
+                            }
+                            Spacer()
+                            CouponStatusPill(status: coupon.status)
+                        }
+                        .brandCard()
+                    }
                 }
 
                 if !model.couponHistory.isEmpty {
-                    SectionLabel("Used recently")
-                    ForEach(model.couponHistory.prefix(3)) { order in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(order.couponTitle ?? "Coupon").font(.subheadline.weight(.bold))
-                                Text("On order \(order.id) · \(order.placedAt.formatted(.dateTime.day().month(.abbreviated)))")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.mute)
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionHeader("Used recently")
+                        ForEach(model.couponHistory.prefix(3)) { order in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(order.couponTitle ?? "Coupon").font(Theme.heading(.subheadline))
+                                    Text("On order \(order.id) · \(order.placedAt.formatted(.dateTime.day().month(.abbreviated)))")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.textSecondary)
+                                }
+                                Spacer()
+                                Pill(text: "Used", tone: .quiet)
                             }
-                            Spacer()
-                            Pill(text: "Used", tone: .gray)
+                            .brandCard()
                         }
-                        .card()
                     }
                 }
 
-                SectionLabel("Points history")
-                VStack(spacing: 0) {
-                    let entries = Array(model.ledger.prefix(8))
-                    ForEach(entries) { entry in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.detail).font(.subheadline)
-                                Text(entry.date.formatted(.dateTime.day().month(.abbreviated))).font(.caption).foregroundStyle(Theme.mute)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    SectionHeader("Points history")
+                    VStack(spacing: Space.m) {
+                        ForEach(Array(model.ledger.prefix(8))) { entry in
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.detail).font(.subheadline)
+                                    Text(entry.date.formatted(.dateTime.day().month(.abbreviated)))
+                                        .font(.caption)
+                                        .foregroundStyle(Color.textSecondary)
+                                }
+                                Spacer()
+                                Text(entry.delta)
+                                    .font(.subheadline.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(entry.delta.hasPrefix("+") ? Color.rewards : Color.textPrimary)
                             }
-                            Spacer()
-                            Text(entry.delta).font(.subheadline.weight(.bold))
-                        }
-                        .padding(.vertical, 8)
-                        if entry.id != entries.last?.id {
-                            Divider()
                         }
                     }
+                    .brandCard()
                 }
-                .card()
             }
-            .padding(Theme.gutter)
+            .padding(Space.m)
         }
         .screenBackground()
         .navigationTitle("Wallet")

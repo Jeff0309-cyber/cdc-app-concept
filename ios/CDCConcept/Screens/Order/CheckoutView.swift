@@ -1,7 +1,10 @@
 import SwiftUI
 
+/// One scroll in a fixed order: order type, items, pickup slot, payment, total, Pay.
+/// Pickup slots come from the kitchen's capacity, so a full slot can't be booked (fix r12).
 struct CheckoutView: View {
     @Environment(AppModel.self) private var model
+    @State private var showAllItems = false
 
     var body: some View {
         Group {
@@ -10,7 +13,7 @@ struct CheckoutView: View {
                     Label("Your cart is empty", systemImage: "takeoutbag.and.cup.and.straw")
                 } actions: {
                     Button("Browse the menu") { model.open(.menu) }
-                        .buttonStyle(SmallButtonStyle())
+                        .buttonStyle(SmallButtonStyle(filled: true))
                 }
             } else {
                 form
@@ -23,140 +26,208 @@ struct CheckoutView: View {
     }
 
     private var form: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                modeSection
-                SectionLabel("Your order")
-                orderLines
-                SectionLabel("Pick-up time")
-                slots
-                SectionLabel("Coupon")
-                couponCard
-                SectionLabel("Pay with")
-                paymentGrid
-                summary
-                if !model.isSignedIn {
-                    NoteRow(systemImage: "checkmark.circle",
-                            text: "Ordering as a guest. Your order is still saved in Orders on this phone.")
-                }
-                demoToggle
+        VStack(spacing: 0) {
+            if model.mode != nil {
+                OrderTypeBanner()
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 14)
-            .padding(.bottom, 20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    if model.mode == nil {
+                        chooseMode
+                    }
+                    section("Your order") { orderLines }
+                    if model.mode == .takeaway {
+                        greener
+                    }
+                    section(model.mode == .dineIn ? "Ready time" : "Pickup time") { pickup }
+                    section("Coupon") { couponCard }
+                    section("Pay with") { paymentGrid }
+                    summary
+                    if !model.isSignedIn {
+                        NoteRow(systemImage: "checkmark.circle",
+                                text: "Ordering as a guest. Your order is still saved in Orders on this phone.")
+                    }
+                }
+                .padding(.horizontal, Space.m)
+                .padding(.top, Space.m)
+                .padding(.bottom, Space.l)
+            }
+            .safeAreaInset(edge: .bottom) { payBar }
         }
-        .safeAreaInset(edge: .bottom) { payBar }
     }
 
-    @ViewBuilder private var modeSection: some View {
-        if model.mode != nil {
-            ModeBanner()
-        } else {
-            Button { model.showModeSheet = true } label: {
-                Text("Choose dine-in or takeaway to continue →")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                        .strokeBorder(Theme.orange, lineWidth: 1.5))
-            }
-            .buttonStyle(.plain)
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeader(title)
+            content()
         }
     }
+
+    private var chooseMode: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text("Dine-in or takeaway?").font(Theme.heading())
+            Text("Choose before you pay. There's no default.")
+                .font(.footnote)
+                .foregroundStyle(Color.textSecondary)
+            ModeChooser()
+        }
+        .brandCard()
+    }
+
+    // MARK: Items
 
     private var orderLines: some View {
-        VStack(spacing: 0) {
-            ForEach(model.cart) { line in
+        let lines = model.cart
+        let folded = lines.count > 3 && !showAllItems
+        return VStack(spacing: Space.s) {
+            ForEach(folded ? Array(lines.prefix(3)) : lines) { line in
                 CheckoutLine(line: line)
-                if line.id != model.cart.last?.id {
-                    Divider()
+            }
+            if lines.count > 3 {
+                Button(showAllItems ? "Show fewer" : "Show all \(lines.count) items") {
+                    withAnimation(.easeOut(duration: Motion.large)) { showAllItems.toggle() }
                 }
+                .buttonStyle(GhostButtonStyle())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .card(padding: 12)
+        .brandCard(padding: 12)
     }
 
-    private var slots: some View {
-        HStack(spacing: 8) {
-            ForEach(model.pickupSlots) { slot in
-                SlotButton(slot: slot, isOn: model.pickupSlot == slot.id) {
-                    model.pickupSlot = slot.id
-                }
+    private var greener: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: $model.noCutlery) {
+                Label("No cutlery · +5 pts", systemImage: "fork.knife")
+            }
+            Toggle(isOn: $model.ownContainer) {
+                Label("I'll bring my own container · +10 pts", systemImage: "takeoutbag.and.cup.and.straw")
             }
         }
-        .fixTag("FIX · Pickup slots spread the lunch rush", radius: 12)
+        .font(.subheadline)
+        .tint(.success)
+        .brandCard(padding: 12)
+        .accessibilityElement(children: .contain)
     }
+
+    // MARK: Pickup
+
+    private var pickup: some View {
+        @Bindable var model = model
+        let day = model.pickupDay
+        let slots = model.slots(day)
+        let chosen = model.chosenSlot
+        return VStack(alignment: .leading, spacing: 12) {
+            Picker("Day", selection: Binding(get: { model.pickupDay }, set: { model.choosePickup(nil, day: $0) })) {
+                ForEach(SlotDay.allCases, id: \.self) { day in
+                    Text(day.title).tag(day)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.s) {
+                    if day == .today, let asap = model.asapSlot {
+                        SlotChip(title: "ASAP", note: asap.label, isOn: model.pickupMinutes == nil, isFull: false) {
+                            model.choosePickup(nil)
+                        }
+                    }
+                    ForEach(slots) { slot in
+                        SlotChip(title: slot.label, note: slot.note,
+                                 isOn: model.pickupMinutes == slot.minutes && chosen?.day == slot.day,
+                                 isFull: slot.isFull) {
+                            if slot.isFull {
+                                withAnimation(.easeOut(duration: Motion.large)) { model.fullSlotPrompt = slot }
+                            } else {
+                                model.choosePickup(slot)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, Space.m)
+                .padding(.vertical, 2)
+            }
+            .padding(.horizontal, -Space.m)
+            .fixTag("r12 · Each slot has a kitchen limit, so the lunch rush is spread out")
+
+            if let full = model.fullSlotPrompt {
+                FullSlotCard(slot: full)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            Text(pickupNote(chosen))
+                .font(.footnote)
+                .foregroundStyle(chosen?.isNearlyFull == true ? Color.warning : Color.textSecondary)
+        }
+    }
+
+    private func pickupNote(_ slot: KitchenSlot?) -> String {
+        guard let slot else { return "Every slot today is full. Try tomorrow." }
+        if slot.day == .tomorrow {
+            return "Ready tomorrow at \(slot.label). The kitchen starts it so it's hot when you arrive."
+        }
+        if slot.isNearlyFull {
+            return "\(slot.label) is nearly full. Offers pause here, so a quieter slot can save you more."
+        }
+        let place = model.tableNumber.map { "Table \($0) · we'll call your number" } ?? model.branch.zh
+        return "Ready by \(slot.label) at \(place). The demo shows today's lunch rush."
+    }
+
+    // MARK: Coupon and payment
 
     private var couponCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.s) {
             if model.walletCoupons.isEmpty {
                 Text(model.isSignedIn ? "No coupons in your wallet right now." : "Sign in to use member coupons.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.mute)
-                    .padding(.vertical, 6)
-                Divider()
+                    .foregroundStyle(Color.textSecondary)
             }
             ForEach(model.walletCoupons) { coupon in
                 CouponOption(coupon: coupon)
-                Divider()
             }
             NoteRow(systemImage: "lock.shield",
                     text: "Your coupon is only spent once payment goes through. If payment fails, it stays in your wallet.")
-                .padding(.top, 10)
         }
-        .card(padding: 12)
-        .fixTag("FIX · Coupon held, only spent if payment succeeds")
+        .brandCard(padding: 12)
+        .fixTag("r1 · The coupon is held, and only spent if payment succeeds")
     }
 
     private var paymentGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s), GridItem(.flexible(), spacing: Space.s)], spacing: Space.s) {
             ForEach(PaymentMethod.allCases) { method in
                 PaymentOption(method: method, isOn: model.payment == method) {
                     model.payment = method
                 }
             }
         }
-        .fixTag("FIX · Google Pay is back · Octopus pays in-app", radius: 12)
+        .fixTag("r9 · Google Pay is back, and Octopus pays in the Octopus app (r10)")
     }
 
     private var summary: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.s) {
             summaryRow("Subtotal", Money.format(model.subtotal))
             if model.discount > 0 {
                 summaryRow("Coupon", "−\(Money.format(model.discount))")
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(Color.success)
             }
-            Divider()
+            if model.isSignedIn, model.greenerPoints > 0 {
+                summaryRow("Greener choices", "+\(model.greenerPoints) pts")
+                    .foregroundStyle(Color.success)
+            }
             summaryRow("Total", Money.format(model.total))
-                .font(.headline)
+                .font(Theme.heading())
+                .padding(.top, Space.xs)
         }
         .font(.subheadline)
-        .card()
-        .padding(.top, 10)
+        .brandCard()
     }
 
     private func summaryRow(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(value)
+            Text(value).monospacedDigit()
         }
-    }
-
-    private var demoToggle: some View {
-        Toggle(isOn: model.binding(\.simulatePaymentHang)) {
-            Text("Demo only: make this payment hang")
-                .font(.caption)
-                .foregroundStyle(Theme.mute)
-        }
-        .tint(Theme.green)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(Color(hex: 0xC9B9A0), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-        .padding(.top, 10)
     }
 
     private var payBar: some View {
@@ -166,11 +237,13 @@ struct CheckoutView: View {
                  : "Pay \(Money.format(model.total)) · \(model.payment.title)")
         }
         .buttonStyle(PrimaryButtonStyle())
-        .padding(.horizontal, Theme.gutter)
+        .padding(.horizontal, Space.m)
         .padding(.vertical, 10)
-        .background(Theme.cream.opacity(0.97))
+        .background(Color.canvas.opacity(0.97))
     }
 }
+
+// MARK: - Parts
 
 private struct CheckoutLine: View {
     @Environment(AppModel.self) private var model
@@ -179,43 +252,98 @@ private struct CheckoutLine: View {
     var body: some View {
         let item = model.item(line.itemID)
         HStack(spacing: 10) {
-            ItemTile(item: item, size: 36)
+            ItemTile(item: item, size: 44)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.subheadline).lineLimit(2)
-                Text(item.zh).font(.caption).foregroundStyle(Theme.mute)
+                Text((line.options ?? [item.zh]).joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            QuantityControl(itemID: item.id)
-            Text(Money.format(roundToTenth(item.price * Double(line.quantity))))
-                .font(.subheadline.weight(.bold))
-                .frame(width: 50, alignment: .trailing)
+            HStack(spacing: 0) {
+                Button { model.changeQuantity(of: line.id, by: -1) } label: {
+                    CircleIcon(systemName: "minus", filled: false)
+                }
+                .accessibilityLabel("Remove one \(item.name)")
+                Text("\(line.quantity)").font(.headline).monospacedDigit().frame(minWidth: 16)
+                Button { model.changeQuantity(of: line.id, by: 1) } label: {
+                    CircleIcon(systemName: "plus", filled: true)
+                }
+                .accessibilityLabel("Add one \(item.name)")
+            }
+            .buttonStyle(PressScale())
+            Text(Money.format(roundToTenth(model.price(of: line))))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .frame(width: 46, alignment: .trailing)
         }
-        .padding(.vertical, 8)
     }
 }
 
-private struct SlotButton: View {
-    let slot: PickupSlot
+/// One pickup slot. Full slots stay visible, so you can see why, and offer alternatives when tapped.
+private struct SlotChip: View {
+    let title: String
+    let note: String
     let isOn: Bool
+    let isFull: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Text(slot.time).font(.subheadline.weight(.bold))
-                Text(slot.note.isEmpty ? " " : slot.note)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(isOn ? Theme.yellowSoft : Theme.green)
+                Text(title).font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(note).font(.caption2.weight(.semibold))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .foregroundStyle(isOn ? .white : Theme.ink)
-            .background(isOn ? Theme.brown : .white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(isOn ? Theme.brown : Theme.line, lineWidth: 1.5))
+            .frame(width: 74, height: 52)
+            .foregroundStyle(isFull ? Color.textSecondary : isOn ? Color.brandPrimary : Color.textPrimary)
+            .background(isFull ? Color.placeholder : isOn ? Color.brandSoft : Color.surface,
+                        in: RoundedRectangle(cornerRadius: Radius.input, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.input, style: .continuous)
+                .strokeBorder(isOn ? Color.brandPrimary : Color.hairline, lineWidth: isOn ? 1.5 : 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
+        .accessibilityLabel("\(title), \(note)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// "12:30 is full": offered before payment, with a later slot here or the same time at a quieter branch nearby.
+private struct FullSlotCard: View {
+    @Environment(AppModel.self) private var model
+    let slot: KitchenSlot
+
+    var body: some View {
+        let options = model.alternatives(to: slot)
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(alignment: .top) {
+                Label("\(slot.label) is full at \(model.branch.zh)", systemImage: "clock.badge.exclamationmark")
+                    .font(Theme.heading(.subheadline))
+                    .foregroundStyle(Color.warning)
+                Spacer()
+                Button { withAnimation { model.fullSlotPrompt = nil } } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
+                        .frame(width: Touch.minimum, height: 28)
+                }
+                .accessibilityLabel("Close")
+            }
+            Text("The kitchen can make \(slot.capacity) dishes every 5 minutes. Pick one of these instead:")
+                .font(.footnote)
+                .foregroundStyle(Color.textPrimary)
+            if let later = options.later {
+                Button("\(later.label) here · \(later.note.lowercased())") { model.choosePickup(later) }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+            if let nearby = options.nearby {
+                let km = model.branch.coordinate.kilometres(to: nearby.branch.coordinate)
+                Button("\(slot.label) at \(nearby.branch.zh) · \(km.formatted(.number.precision(.fractionLength(1)))) km away") {
+                    model.choosePickup(nearby.slot, at: nearby.branch.id)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .padding(Space.m)
+        .background(Color.warningSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 }
 
@@ -230,22 +358,22 @@ private struct CouponOption: View {
             HStack(spacing: 10) {
                 Image(systemName: isOn ? "largecircle.fill.circle" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isOn ? Theme.brown : Theme.idle)
+                    .foregroundStyle(isOn ? Color.brandPrimary : Color.textSecondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(coupon.title).font(.subheadline.weight(.bold))
+                    Text(coupon.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.textPrimary)
                     Text(eligible ? coupon.detail : model.requirement(for: coupon))
                         .font(.caption)
-                        .foregroundStyle(Theme.mute)
+                        .foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
-                Text("−\(Money.format(coupon.value))").font(.subheadline.weight(.bold))
+                Text("−\(Money.format(coupon.value))").font(.subheadline.weight(.semibold)).monospacedDigit()
             }
-            .padding(.vertical, 9)
+            .frame(minHeight: Touch.minimum)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!eligible)
-        .opacity(eligible ? 1 : 0.45)
+        .opacity(eligible ? 1 : 0.5)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -259,21 +387,21 @@ private struct PaymentOption: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(method.title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.ink)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.textPrimary)
                 if let note = method.note {
                     Text(note)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(Color.success)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .padding(10)
-            .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(isOn ? Theme.brown : Theme.line, lineWidth: isOn ? 2 : 1.5))
+            .background(isOn ? Color.brandSoft : Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(isOn ? Color.brandPrimary : Color.hairline, lineWidth: isOn ? 2 : 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
