@@ -4,7 +4,7 @@ A redesigned Café de Coral ordering app, built by Team 26210 for the "Gateway t
 
 Version 2 follows the team's [Starbucks-style redesign plan](#app-20-the-starbucks-style-plan): Starbucks' layout patterns and design discipline in Café de Coral's own colours, plus functions Starbucks doesn't have yet, such as capacity-aware pickup slots, group lunch, ordering for tomorrow and chat ordering.
 
-The repo has two versions of the concept: a native iPhone app (SwiftUI) and a simpler clickable web version. The behaviour engine and the plan's new functions are in the iPhone app only.
+The repo has two versions of the concept: a native iPhone app (SwiftUI) and a web version that runs in any browser. Both have the App 2.0 layout, the behaviour engine and the plan's new functions. Only the iPhone app has dark mode, the Siri shortcut and the automated tests.
 
 **Try it on your phone:** [jeff0309-cyber.github.io/cdc-app-concept](https://jeff0309-cyber.github.io/cdc-app-concept/), or scan the code below. It opens the web version, so it works on any phone with nothing to install.
 
@@ -166,7 +166,7 @@ These parts of the plan need more than a prototype: real accounts, a server, sig
 - **Lock-screen order status** (a Live Activity), the **home-screen widget**, the **Club 100 card in Apple Wallet**, and an **App Clip** for table ordering. Each needs its own Xcode target or Apple certificates.
 - **In-app delivery** with partners, **cooking timed to your arrival**, **one Club 100 across the group's brands**, **company accounts** beyond the group-lunch switch, **feature flags and holdout tests**, and the **production system** (order service, queues, staged releases).
 - **UI tests run by GitHub Actions** for each `-demoScreen`, and the **two rounds of tests with five customers**.
-- **The web version** has the new colours from `tokens.json`, but not yet the new layout, the new functions or the behaviour engine.
+- **Dark mode on the web version.** It uses the light colours only.
 
 ## Presenting it
 
@@ -200,9 +200,13 @@ You can also set things up when the app launches. In Xcode, go to **Product → 
 
 ## Open the web version
 
-Open `docs/index.html` in any browser. It works offline and needs no setup. It covers the review fixes and the full branch list with search, and it takes its colours from `design/tokens.json`. It doesn't have the new layout, the App 2.0 functions or the behaviour engine yet.
+Open `docs/index.html` in any browser. It works offline and needs no setup. It has the App 2.0 layout, the five sample customers with the behaviour engine (including "Move on 2 weeks"), the App 2.0 functions, every review fix and the full branch list with search. Its colours come from `design/tokens.json`.
 
-To give it a public link, turn on GitHub Pages: **Settings → Pages → Deploy from a branch**, then choose `main` and the `/docs` folder. Anyone with the link can then see the page.
+- On a phone, the app fills the screen. On a computer, a panel beside the phone lists every fix and feature with a "Show me" button.
+- Add `?customer=ben` to the link to start as Ben, or `?show=r12` (or any code from the fix map, such as `s1f` or `n4`) to open that demo straight away.
+- The behaviour engine and the chat rules are JavaScript copies of `BehaviourEngine.swift` and `ChatOrdering.swift`. When you change one, change the other too.
+
+The public link comes from GitHub Pages (**Settings → Pages**: deploy from the `main` branch, `/docs` folder). After you push a change, the link shows it within a few minutes.
 
 ## Every review complaint, fixed
 
